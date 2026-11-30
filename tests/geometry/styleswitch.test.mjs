@@ -35,17 +35,18 @@ for (const [w,l] of [[10,10],[12,8],[8,12]]) {
   });
 }
 
-test('vents park on Lean-To / Poolhouse and come back re-centred on gable styles', () => {
+test('vents stay on Lean-To / Poolhouse and auto ones return to the gable', () => {
   base({W:8, L:12});
   c.ventsData=[{wall:'front',pos:0.5,cy:null},{wall:'back',pos:0.3,cy:50}]; c.VENTS_PARKED=[];
-  sw('gable'); const fresh=c.ventsData.map(v=>v.cy);
-  sw('leanto'); assert.equal(c.ventsData.length,0); assert.equal(c.VENTS_PARKED.length,2); assert.equal(c.ventMeshes.length,0);
-  sw('hip');    assert.equal(c.ventsData.length,0); assert.equal(c.ventMeshes.length,0);
-  sw('gable');  assert.equal(c.ventsData.length,2); assert.equal(c.ventMeshes.length,2);
-  assert.equal(c.ventsData[0].cy, fresh[0]);
-  const wallTop=8*12;
-  for (const v of c.ventsData) assert.ok(v.cy>wallTop, 'vent in the gable triangle');
-  for (const st of ['barn','3peak','4peak']) { sw(st); assert.equal(c.ventMeshes.length,2, st); }
+  sw('gable');
+  const autoCy=c.ventCyIn(c.ventsData[0]);
+  sw('leanto'); assert.equal(c.ventsData.length,2); assert.equal(c.VENTS_PARKED.length,0); assert.ok(c.ventMeshes.length>0);
+  assert.equal(c.ventsData[1].cy, 50, 'pinned height is kept');
+  sw('hip');    assert.equal(c.ventsData.length,2); assert.ok(c.ventMeshes.length>0);
+  sw('gable');  assert.equal(c.ventsData.length,2); assert.ok(c.ventMeshes.length>0);
+  assert.ok(c.ventCyIn(c.ventsData[0]) > 8*12, 'auto vent is back in the gable');
+  assert.equal(c.ventsData[1].cy, 50);
+  for (const st of ['barn','3peak','4peak']) { sw(st); assert.ok(c.ventMeshes.length>0, st); }
 });
 
 test('cupola / ridge vent parked off the quote on roofs that cannot carry them, restored after', () => {
