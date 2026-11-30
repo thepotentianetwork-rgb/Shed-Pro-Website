@@ -109,3 +109,54 @@ test('the REAL syncEditorPanel refreshes the list, not just each caller', () => 
   c.syncEditorPanel();
   assert.match(host.innerHTML, /2 shelves/, 'the list caught up without being called directly');
 });
+
+test('drag width is the shelf\'s real length, not a hardcoded 36in', () => {
+  const { c } = fresh();
+  assert.equal(c.shelfDragWidthIn({ wall:'back', len:12 }), 144, '12ft back wall shelf');
+  assert.equal(c.shelfDragWidthIn({ wall:'left', len:8 }), 96, '8ft side-wall shelf');
+  assert.equal(c.shelfDragWidthIn({ wall:'left', len:99 }), 16*12, 'capped to the wall (L=16)');
+  assert.equal(c.shelfDragWidthIn({ wall:'back' }), 12*12, 'missing len uses the wall length');
+});
+
+test('sticky pick keeps the already-selected shelf when it is among the hits', () => {
+  const { c } = fresh();
+  const hits = [
+    { d:1.0, kind:'shelf', index:1 },
+    { d:1.2, kind:'shelf', index:0 },
+    { d:2.0, kind:'shelf', index:2 },
+  ];
+  assert.equal(c.preferShelfHit(hits, 0).index, 0, 'selected 0 wins even though 1 is closer');
+  assert.equal(c.preferShelfHit(hits, 1).index, 1, 'selected 1 is also the nearest');
+  assert.equal(c.preferShelfHit(hits, 9).index, 1, 'unknown selection falls back to nearest');
+  assert.equal(c.preferShelfHit(hits, -1).index, 1, 'no selection: nearest');
+  assert.equal(c.preferShelfHit([], 0), null);
+});
+
+test('a height nudge moves only that shelf and stays on the data shape', () => {
+  const { c } = fresh();
+  c.addShelf();
+  const before = { ...c.shelvesData[0] };
+  const next = c.shelfNudgePose(c.shelvesData[0], 0, 3);
+  assert.equal(next.cy, before.cy + 3);
+  assert.equal(next.pos, before.pos);
+  c.nudgeShelf(0, 3);
+  assert.equal(c.shelvesData[0].cy, before.cy + 3);
+  assert.equal(c.shelvesData[0].wall, before.wall);
+  assert.equal(c.shelvesData[0].depth, before.depth);
+  assert.equal(c.shelvesData[0].len, before.len);
+  assert.deepEqual(Object.keys(c.shelvesData[0]).sort(), Object.keys(before).sort());
+});
+
+test('a full-wall shelf cannot slide sideways, a shorter one can', () => {
+  const { c } = fresh();
+  const full = { wall:'back', pos:0.5, cy:48, depth:16, len:12 };
+  const movedFull = c.shelfNudgePose(full, 3, 0);
+  assert.equal(movedFull.pos, 0.5, 'no usable run along a wall-length shelf');
+  const short = { wall:'back', pos:0.5, cy:48, depth:16, len:4 };
+  const right = c.shelfNudgePose(short, 3, 0);
+  const left = c.shelfNudgePose(short, -3, 0);
+  assert.ok(right.pos > 0.5, 'right nudge increases pos');
+  assert.ok(left.pos < 0.5, 'left nudge decreases pos');
+  const end = c.shelfNudgePose({ wall:'back', pos:0, cy:48, depth:16, len:4 }, -12, 0);
+  assert.equal(end.pos, 0, 'clamped at the start of the wall');
+});

@@ -416,7 +416,7 @@ textarea.inp{resize:vertical}
 .wstep-head{padding:10px 14px 2px}
 .wstep-title{font-size:19px;font-weight:800;color:var(--w);margin-top:0;font-family:'Barlow Condensed',sans-serif;letter-spacing:.01em}
 .wstep-sub{font-size:11px;color:var(--mu);margin-top:2px}
-.wsteps{flex:1;overflow-y:auto;padding:8px 14px 14px}
+.wsteps{flex:1;min-height:0;overflow-y:auto;padding:8px 14px 18px;scroll-padding-bottom:12px}
 .wstep{display:none}.wstep.on{display:block;animation:wfade .25s ease}
 @keyframes wfade{from{opacity:0;transform:translateX(6px)}to{opacity:1;transform:none}}
 /* row-gap:0 — the link's own padding provides the whole gap. Spending it as
@@ -514,6 +514,28 @@ textarea.inp{resize:vertical}
 .placed-list{margin-top:12px;display:flex;flex-direction:column;gap:6px}
 .placed-row{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--d3);border:1px solid var(--br);font-size:12px}
 .placed-x{cursor:pointer;color:#ff6b6b;font-weight:800;font-size:14px;padding:0 4px}
+.shelf-nudge{width:44px;height:44px;border:1px solid var(--br);border-radius:10px;background:var(--d3);color:#fff;font-size:18px;line-height:1;cursor:pointer;font-family:'Barlow',sans-serif;font-weight:700;padding:0;-webkit-tap-highlight-color:transparent}
+.shelf-nudge:active{background:var(--blue);color:#06222e}
+.shelf-ht-readout{font-family:'Barlow',sans-serif;font-size:20px;font-weight:800;color:#fff;letter-spacing:.02em;line-height:1.2}
+#shelfMoveHint{margin:0 0 10px}
+#shelfNudgePad{margin:0 0 12px;padding:10px 8px;border:1px solid var(--br);border-radius:10px;background:rgba(43,181,232,.08)}
+.shelf-ht-block{text-align:center;margin-bottom:8px}
+.shelf-nudge-arrows{display:grid;grid-template-columns:44px 44px 44px;grid-template-areas:". up ." "left . right" ". down .";gap:6px;justify-content:center}
+.shelf-nudge-up{grid-area:up}
+.shelf-nudge-left{grid-area:left}
+.shelf-nudge-right{grid-area:right}
+.shelf-nudge-down{grid-area:down}
+.shelf-wall-row{display:flex;gap:5px;margin:4px 0 8px}
+/* Phone: a single compact row so the hint, arrows and wall buttons all sit
+   above the Back/Skip/Next bar instead of the last row clipping under it. */
+@media (max-width:600px), (max-width:700px) and (max-aspect-ratio:5/7){
+  #shelfMoveHint{margin:0 0 8px}
+  #shelfNudgePad{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0 0 8px;padding:8px 8px}
+  .shelf-ht-block{flex:1 1 auto;text-align:left;margin:0}
+  .shelf-ht-readout{font-size:18px;margin-top:1px}
+  .shelf-nudge-arrows{flex:0 0 auto;grid-template-columns:36px 36px 36px 36px;grid-template-areas:"left up down right";gap:5px}
+  .shelf-nudge{width:36px;height:36px;font-size:15px;border-radius:8px}
+}
 </style>
 <!-- No page fade-in on the designer: body{opacity:0} hid the first paint behind the 3D
      engine boot (FCP ~4s on mobile, and Chrome records no LCP for content painted at
@@ -1069,7 +1091,7 @@ textarea.inp{resize:vertical}
         </div>
         <div class="grp" style="margin-top:14px" id="shelfGrp">
           <span class="lbl">Shelves</span>
-          <div id="shelfInfo" style="font-size:11px;color:var(--mu);margin-bottom:6px">Shelves mount to a wall inside. Drag to reposition along the wall.</div>
+          <div id="shelfInfo" style="font-size:11px;color:var(--mu);margin-bottom:6px">Shelves mount to a wall inside. Tap a shelf to select it, then use the arrows or drag.</div>
           <div onclick="addShelf()" style="text-align:center;cursor:pointer;font-size:12px;font-weight:700;padding:9px 0;border-radius:7px;background:#2BB5E8;color:#06222e">+ Add Shelf</div>
           <!-- WHAT YOU HAVE ALREADY. Windows and doors have had a placed list
                since they were built; shelves never did, which is how a real
@@ -1078,8 +1100,21 @@ textarea.inp{resize:vertical}
                amount of cleverness about where the next one goes. -->
           <div class="placed-list" id="placedShelves" style="margin-top:8px"></div>
           <div id="shelfSelControls" style="display:none;margin-top:8px">
+            <div id="shelfMoveHint" class="wstep-sub">Tap a shelf to select it, then use the arrows or drag.</div>
+            <div id="shelfNudgePad">
+              <div class="shelf-ht-block">
+                <span class="lbl" style="font-size:11px">Height off the floor</span>
+                <div id="shelfHtReadout" class="shelf-ht-readout">—</div>
+              </div>
+              <div class="shelf-nudge-arrows">
+                <button type="button" class="shelf-nudge shelf-nudge-up" onclick="nudgeShelf(0,3)" aria-label="Move shelf up 3 inches">&#9650;</button>
+                <button type="button" class="shelf-nudge shelf-nudge-left" onclick="nudgeShelf(-3,0)" aria-label="Move shelf left 3 inches">&#9664;</button>
+                <button type="button" class="shelf-nudge shelf-nudge-right" onclick="nudgeShelf(3,0)" aria-label="Move shelf right 3 inches">&#9654;</button>
+                <button type="button" class="shelf-nudge shelf-nudge-down" onclick="nudgeShelf(0,-3)" aria-label="Move shelf down 3 inches">&#9660;</button>
+              </div>
+            </div>
             <span class="lbl" style="font-size:11px">Which wall</span>
-            <div style="display:flex;gap:5px;margin:4px 0 8px">
+            <div class="shelf-wall-row">
               <div class="shelfw-btn on" onclick="setShelfWall('back',this)" style="flex:1;text-align:center;cursor:pointer;font-size:11px;font-weight:700;padding:6px 0;border-radius:7px;background:var(--d3);border:1px solid var(--br);color:var(--w)">Back</div>
               <div class="shelfw-btn" onclick="setShelfWall('front',this)" style="flex:1;text-align:center;cursor:pointer;font-size:11px;font-weight:700;padding:6px 0;border-radius:7px;background:var(--d3);border:1px solid var(--br);color:var(--w)">Front</div>
               <div class="shelfw-btn" onclick="setShelfWall('left',this)" style="flex:1;text-align:center;cursor:pointer;font-size:11px;font-weight:700;padding:6px 0;border-radius:7px;background:var(--d3);border:1px solid var(--br);color:var(--w)">Left</div>
@@ -3211,14 +3246,40 @@ function init(){
        Gating here rather than at the two call sites because both the
        press-to-grab path and the stationary-tap path go through this function,
        and a third caller added later would inherit the fix for free. */
+    function pickShelf(){
+      var hits=[];
+      (shelfMeshes||[]).forEach(function(wm){
+        var wl=wm.group && wm.group.userData && wm.group.userData.wall;
+        if(wl && !wallFacesCamera(wl)) return;
+        var objs=[];
+        wm.group.traverse(function(o){ if(o.isMesh) objs.push(o); });
+        var inter=raycaster.intersectObjects(objs, false);
+        if(inter.length) hits.push({d:inter[0].distance, kind:'shelf', index:wm.index});
+      });
+      var sel=(typeof selectedKind!=='undefined' && selectedKind==='shelf') ? selectedShelf : -1;
+      var picked=(typeof preferShelfHit==='function') ? preferShelfHit(hits, sel) : null;
+      if(!picked && hits.length){
+        picked=hits[0];
+        for(var hi=1;hi<hits.length;hi++) if(hits[hi].d<picked.d) picked=hits[hi];
+      }
+      /* Near-miss: a fat finger can miss the hit box of the already-selected
+         shelf by a few inches. Keep it if the ray still passes close. */
+      if(sel>=0 && (!picked || picked.index!==sel) && typeof shelfRayNearDist==='function'){
+        var near=shelfRayNearDist(sel, raycaster);
+        if(near!=null && near<=0.14){
+          if(!picked || near<=picked.d+0.08) picked={d:near, kind:'shelf', index:sel};
+        }
+      }
+      return picked;
+    }
     if(typeof INSIDE_VIEW!=='undefined' && INSIDE_VIEW){
-      test(shelfMeshes,'shelf');
-      return best;
+      return pickShelf();
     }
     test(windowMeshes,'window');
     test(doorMeshes,'door');
     test(ventMeshes,'vent');
-    test(shelfMeshes,'shelf');
+    var sh=pickShelf();
+    if(sh && (!best || sh.d<best.d || (typeof selectedKind!=='undefined' && selectedKind==='shelf' && sh.index===selectedShelf))) best=sh;
     test(porchLightMeshes,'plight');
     return best;
   }
@@ -3279,13 +3340,18 @@ function init(){
     var sw=itemW_in*0.2/12, margin=sw/2+0.12, usable=f.len-margin*2;
     var axisStart=f.ctr-u*(f.len/2);
     var local=(hitAxis-axisStart)*u;     // 0..len
-    var pos=(local-margin)/usable;
-    pos=Math.max(0,Math.min(1,pos));
-    // snap pos to 1 inch
     var inchW=0.2/12;
-    var absLocal=margin+pos*usable;
-    absLocal=Math.round(absLocal/inchW)*inchW;
-    pos=Math.max(0,Math.min(1,(absLocal-margin)/usable));
+    var pos;
+    /* A full-wall shelf (or any item as wide as the wall) leaves no usable
+       run, so pos is pinned at the centre and only height follows the pointer. */
+    if(usable<inchW){ pos=0.5; }
+    else {
+      pos=(local-margin)/usable;
+      pos=Math.max(0,Math.min(1,pos));
+      var absLocal=margin+pos*usable;
+      absLocal=Math.round(absLocal/inchW)*inchW;
+      pos=Math.max(0,Math.min(1,(absLocal-margin)/usable));
+    }
     var cyIn=null;
     if(!isDoor){
       cyIn=Math.round((y-(typeof FOUNDATION_LIFT!=='undefined'?FOUNDATION_LIFT:0))/(0.2/12));
@@ -3341,7 +3407,7 @@ function init(){
       buildShed(); syncEditorPanel();
     } else if(selectedKind==='shelf' && selectedShelf>=0 && shelvesData[selectedShelf]){
       var sd=shelvesData[selectedShelf];
-      var r4=pointerOnWall(sd.wall, 36, 4, false);
+      var r4=pointerOnWall(sd.wall, shelfDragWidthIn(sd), 4, false);
       if(!r4) return;
       var cy4=clampShelfCy({wall:sd.wall,pos:r4.pos,len:sd.len,depth:sd.depth}, r4.cyIn);
       if(Math.abs(sd.pos-r4.pos)<1e-4 && sd.cy===cy4){ return; }
@@ -14036,12 +14102,24 @@ function buildShelves(){
     }
     var grp=new THREE.Group();
     grp.userData={isShelf:true, index:idx, wall:sd.wall};
-    grp.add(mk(new THREE.BoxGeometry(shW, shT, shD), woodMat, 0, cy, shZ));
-    grp.add(mk(new THREE.BoxGeometry(0.02, 0.1, shD), woodMat, -shW/2+0.05, cy-0.06, shZ));
-    grp.add(mk(new THREE.BoxGeometry(0.02, 0.1, shD), woodMat,  shW/2-0.05, cy-0.06, shZ));
+    var boardMat=woodMat;
+    if(EDIT_MODE && selectedKind==='shelf' && selectedShelf>=0 && selectedShelf!==idx){
+      boardMat=woodMat.clone();
+      boardMat.color=woodMat.color.clone().multiplyScalar(0.5);
+      boardMat.transparent=true; boardMat.opacity=0.5;
+    }
+    grp.add(mk(new THREE.BoxGeometry(shW, shT, shD), boardMat, 0, cy, shZ));
+    grp.add(mk(new THREE.BoxGeometry(0.02, 0.1, shD), boardMat, -shW/2+0.05, cy-0.06, shZ));
+    grp.add(mk(new THREE.BoxGeometry(0.02, 0.1, shD), boardMat,  shW/2-0.05, cy-0.06, shZ));
+    /* Invisible ~6in-tall slab so a finger or cursor can grab a thin board. */
+    var hitH=6*0.2/12;
+    var hitMat=new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide});
+    var hitMesh=mk(new THREE.BoxGeometry(Math.max(shW,0.08), hitH, shD+0.04), hitMat, 0, cy, shZ);
+    hitMesh.userData.shelfHit=true; hitMesh.castShadow=false; hitMesh.receiveShadow=false;
+    grp.add(hitMesh);
     if(EDIT_MODE && selectedKind==='shelf' && selectedShelf===idx){
-      grp.add(mk(new THREE.BoxGeometry(shW+0.1, 0.08, shD+0.06),
-        new THREE.MeshBasicMaterial({color:0x2BB5E8, transparent:true, opacity:0.5, side:THREE.DoubleSide}), 0, cy, shZ));
+      grp.add(mk(new THREE.BoxGeometry(shW+0.12, 0.14, shD+0.08),
+        new THREE.MeshBasicMaterial({color:0x2BB5E8, transparent:true, opacity:0.78, side:THREE.DoubleSide}), 0, cy, shZ));
     }
     applyWallTransform(grp, sd.wall, sd.pos, lenFt*12);
     if(shC!=null){
@@ -17201,7 +17279,7 @@ function itemSheetReplace(){
   if(s.kind==='door') openOptionsForSelectedDoor();          // stacks: Back returns to the sheet
   else if(s.kind==='window') openOptionsForSelectedWindow();
   else if(s.kind==='plight'){ closeSubPage(); _scrollTo('placedPorchLights'); showToast('Tap a style to swap this porch light.'); }
-  else if(s.kind==='shelf'){ closeSubPage(); _scrollTo('shelfSelControls'); showToast('Change the shelf length and depth below.'); }
+  else if(s.kind==='shelf'){ closeSubPage(); _scrollTo('shelfSelControls'); showToast('Use the arrows to move it, or change length and depth below.'); }
 }
 /* DUPLICATE A WINDOW. An exact copy (type, size, height, fold/ledge state,
    everything on the object) placed by the same slot rules a newly added window
@@ -19706,6 +19784,85 @@ function dropStacked(list, keys){
  * button: four shelves piled up unnoticed because nothing on the page ever
  * said how many there were. */
 var SHELF_GAP_IN = 14;      // a 16in board plus room to reach into it
+/* Width, in inches, to feed pointerOnWall while dragging this shelf — its
+   real length, not the old hardcoded 36in. A full-wall shelf leaves no
+   usable run; pointerOnWall then pins pos at the centre. */
+function shelfDragWidthIn(sd){
+  if(!sd) return 36;
+  var wallLenFt=(sd.wall==='front'||sd.wall==='back')?W:L;
+  return Math.min(sd.len||wallLenFt, wallLenFt)*12;
+}
+/* Sticky shelf pick: if the already-selected shelf is among the ray hits,
+   keep it even when another board is slightly closer. Otherwise nearest. */
+function preferShelfHit(hits, selectedIdx){
+  if(!hits || !hits.length) return null;
+  if(selectedIdx>=0){
+    for(var j=0;j<hits.length;j++){
+      if(hits[j].index===selectedIdx) return hits[j];
+    }
+  }
+  var nearest=hits[0];
+  for(var i=1;i<hits.length;i++) if(hits[i].d<nearest.d) nearest=hits[i];
+  return nearest;
+}
+/* Perpendicular distance from a ray to the selected shelf's world box, or
+   null if that shelf has no mesh yet. */
+function shelfRayNearDist(idx, raycaster){
+  if(typeof THREE==='undefined' || !shelfMeshes || !raycaster || !raycaster.ray) return null;
+  var wm=null;
+  for(var i=0;i<shelfMeshes.length;i++) if(shelfMeshes[i].index===idx){ wm=shelfMeshes[i]; break; }
+  if(!wm || !wm.group) return null;
+  var box=new THREE.Box3().setFromObject(wm.group);
+  if(box.isEmpty()) return null;
+  var ctr=new THREE.Vector3(); box.getCenter(ctr);
+  var closest=new THREE.Vector3();
+  raycaster.ray.closestPointToPoint(ctr, closest);
+  var onBox=new THREE.Vector3(); box.clampPoint(closest, onBox);
+  return onBox.distanceTo(closest);
+}
+/* New {pos, cy} after a 3in (or other) nudge. Does not write. alongIn is
+   inches toward the viewer's left (negative) or right (positive) when they
+   face the wall from inside the room. */
+function shelfNudgePose(sd, alongIn, upIn){
+  var cy=sd.cy==null?48:sd.cy;
+  if(upIn) cy=clampShelfCy(sd, Math.round(cy+upIn));
+  var pos=sd.pos==null?0.5:sd.pos;
+  if(alongIn){
+    var wallLenFt=(sd.wall==='front'||sd.wall==='back')?W:L;
+    var lenIn=Math.min(sd.len||wallLenFt, wallLenFt)*12;
+    var wallIn=wallLenFt*12;
+    var marginIn=lenIn/2 + 0.12/(0.2/12);
+    var usableIn=wallIn - 2*marginIn;
+    if(usableIn>=1){
+      var sign=shelfNudgeAlongSign(sd.wall);
+      pos=Math.max(0, Math.min(1, pos + (alongIn*sign)/usableIn));
+    }
+  }
+  return {pos:pos, cy:cy};
+}
+/* +1 means increasing pos moves the shelf to the viewer's right when they
+   stand inside facing that wall. Front: facing +Z, right is +X and pos
+   follows ux=+1. Back: facing -Z, right is -X and pos follows ux=-1, which
+   also decreases world X, so +pos is still right. Left wall: facing -X,
+   right is -Z; ux/uz for left is uz=-1, so +pos is -Z = right. Right wall:
+   facing +X, right is +Z; uz=+1, +pos is +Z = right. */
+function shelfNudgeAlongSign(wall){ return 1; }
+function nudgeShelf(alongIn, upIn){
+  if(selectedKind!=='shelf' || selectedShelf<0 || !shelvesData[selectedShelf]) return;
+  var sd=shelvesData[selectedShelf];
+  var next=shelfNudgePose(sd, alongIn, upIn);
+  sd.pos=next.pos; sd.cy=next.cy;
+  if(typeof buildShed==='function') buildShed();
+  if(typeof syncEditorPanel==='function') syncEditorPanel();
+}
+function syncShelfHtReadout(){
+  var el=document.getElementById('shelfHtReadout');
+  if(!el) return;
+  if(selectedKind==='shelf' && selectedShelf>=0 && shelvesData[selectedShelf]){
+    var cy=Math.round(shelvesData[selectedShelf].cy==null?48:shelvesData[selectedShelf].cy);
+    el.textContent=(typeof _inFt==='function') ? _inFt(cy) : (cy+'″');
+  } else el.textContent='—';
+}
 function addShelf(){
   var wall='back', wallLen=W;
   /* Only shelves that would actually collide count: same wall, and their
@@ -20104,7 +20261,8 @@ function syncEditorPanel(){
     });
     populateShelfLengths();
     populateShelfHeights();
-  }
+    if(typeof syncShelfHtReadout==='function') syncShelfHtReadout();
+  } else if(typeof syncShelfHtReadout==='function'){ syncShelfHtReadout(); }
   if(typeof paintShelfDepthTags==='function') paintShelfDepthTags();
 }
 // Measurement guide while dragging — both corners + height.
