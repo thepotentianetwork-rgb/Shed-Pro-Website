@@ -998,8 +998,12 @@ textarea.inp{resize:vertical}
         <div class="placed-list" id="placedWindows"></div>
         <div id="ventHeightCtrl" style="display:none;margin-top:10px">
           <span class="lbl" style="font-size:11px">Vent height <span id="ventHeightVal" style="color:var(--blue)"></span></span>
+          <div style="display:flex;gap:8px;margin:6px 0 8px">
+            <button type="button" id="ventPlaceLow" onclick="placeVentLow()" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid var(--br);background:var(--d3);color:#fff;font-weight:700;cursor:pointer;font-family:'Barlow',sans-serif">Low</button>
+            <button type="button" id="ventPlaceHigh" onclick="placeVentHigh()" style="flex:1;padding:7px 8px;border-radius:8px;border:1px solid var(--br);background:var(--d3);color:#fff;font-weight:700;cursor:pointer;font-family:'Barlow',sans-serif">High</button>
+          </div>
           <input id="ventHeightSlider" type="range" min="0" max="100" value="80" oninput="setVentHeight(this.value)" style="width:100%;margin-top:4px">
-          <span class="lbl" style="font-size:10px;color:var(--mu)">Slide up to place it in the gable</span>
+          <span class="lbl" style="font-size:10px;color:var(--mu);display:block;margin-top:10px">Low sits near the floor. High goes in the gable when the wall has one, or up under the eave.</span>
         </div>
         <div id="ventColorCtrl" style="margin-top:10px">
           <span class="lbl" style="font-size:11px">Vent color</span>
@@ -11243,7 +11247,7 @@ function buildWallWithOpenings(wall, fo){
     if(winRetQ(wd)) return;
     var ww=wd.w*0.2/12, wh=wd.h*0.2/12;
     if(wd.cy==null) wd.cy=52;
-    var minCy=wd.h/2+3, maxCy=windowCeilingIn(wd.wall, wd.h);
+    var minCy=wd.h/2+3, maxCy=windowCeilingIn(wd.wall, wd.h, wd.pos, wd.w);
     if(maxCy<minCy) maxCy=minCy;
     var cy=Math.max(minCy,Math.min(maxCy,wd.cy))*0.2/12;
     holes.push({c:posToAxis(wall,wd.pos,wd.w), half:ww/2, top:cy+wh/2, bot:cy-wh/2});
@@ -11526,9 +11530,30 @@ function enclosure(){
    cy to the wall height (the drag, buildWindows, the wall cutter) and a fourth
    for the interior; they now all ask this. Vents already had the same
    allowance, coded separately in two places. */
-function windowCeilingIn(wall, itemH_in){
-  var wallIn=H*12;
-  var gableWall=(wall==='front'||wall==='back') && STYLE!=='leanto';
+/* The real wall-plate height, in inches, at an optional position along
+   the wall. Lean-to side walls slope from the tall front down to the short
+   back, so a high item mid-wall has to use the height THERE, not the front
+   plate. A hip has no triangle — every wall is rectangular at full H. A
+   lean-to's back wall is shorter than H (LEAN_BACK_H). */
+function wallHeightInAt(wall, pos, itemW_in){
+  var IN=0.2/12, f=wallFrame(wall);
+  if(!f) return (typeof H!=='undefined'?H:8)*12;
+  if(typeof STYLE!=='undefined' && STYLE==='leanto' && (wall==='left'||wall==='right')){
+    var l=(typeof encLft==='function')?encLft()*0.2:(L*0.2);
+    var wz0=0;
+    if(typeof posToAxis==='function' && pos!=null) wz0=posToAxis(wall, pos, itemW_in||0);
+    var back=(typeof LEAN_BACK_H!=='undefined' && LEAN_BACK_H>0)?LEAN_BACK_H:f.height;
+    var topAt=back + (f.height-back)*((wz0 + l/2)/Math.max(l,1e-9));
+    return topAt/IN;
+  }
+  return f.height/IN;
+}
+function windowCeilingIn(wall, itemH_in, pos, itemW_in){
+  var wallIn=wallHeightInAt(wall, pos, itemW_in);
+  /* Gable rise only on a wall that actually has a gable triangle — not a
+     lean-to or a Poolhouse (hip), whose front/back used to inherit a fake
+     rise and let openings float through the roof. */
+  var gableWall=(wall==='front'||wall==='back') && typeof styleHasGableEnds==='function' && styleHasGableEnds();
   if(!gableWall) return wallIn - itemH_in/2 - 3;
   var gRiseIn=(STYLE==='barn') ? barnProfile().barnH/(0.2/12) : (PITCH*W)/2;
   return wallIn + gRiseIn - itemH_in/2 - 2;
@@ -12207,7 +12232,7 @@ function buildWindows(){
       var topAt=LEAN_BACK_H + (f.height-LEAN_BACK_H)*((wz0 + (encLft()*0.2)/2)/(encLft()*0.2));
       wallIn=topAt/(0.2/12);
     }
-    var minCy=wd.h/2 + 3, maxCy=windowCeilingIn(wd.wall, wd.h);
+    var minCy=wd.h/2 + 3, maxCy=windowCeilingIn(wd.wall, wd.h, wd.pos, wd.w);
     if(maxCy<minCy) maxCy=minCy;
     if(wd.cy<minCy) wd.cy=minCy;
     if(wd.cy>maxCy) wd.cy=maxCy;
@@ -12967,13 +12992,11 @@ function ventGableCyIn(vd){
   var gf=ventGableFit(vd.wall, 1, ventCaseFullIn());
   return gf ? wallFrame(vd.wall).height/(0.2/12)+gf.t : null;
 }
-/* STYLE-SWITCH VENT POLICY (Nando t1476u/t1477u). Gable vents need a gable
-   end. Lean-To (shed roof) and Poolhouse (hip) have none, so they carry NO
-   vents: the customer's vents are PARKED (kept, not built, not priced) with a
-   toast, and come back - re-centred on the new gable - when they switch to a
-   style that has gable ends. Before this, ventsData rode through every style
-   untouched and ventGableCyIn treated a hip as a gable, so the vent was
-   placed in a triangle that does not exist: floating over / through the roof. */
+/* A wall has a gable triangle only on styles with gable ends (not Lean-To
+   or Poolhouse/hip). Vents themselves may go on any wall, low or high, on
+   every style — including Lean-To and Poolhouse (Nando, 30 Nov 2026).
+   Default placement is still up in the gable when the wall has one, or
+   high under the eave on the tall wall when it does not. */
 function styleHasGableEnds(){ return STYLE!=='leanto' && STYLE!=='hip'; }
 var VENTS_PARKED=[];
 var STYLE_LABELS={gable:'Gable / A-Frame',barn:'Barn',leanto:'Lean-To',hip:'Poolhouse','3peak':'3 Peak','4peak':'4 Peak'};
@@ -13004,35 +13027,28 @@ function reconcileStyleOpenings(quiet){
   if(am.length && !quiet && typeof showToast==='function') showToast(am.join(' '));
 }
 function reconcileVents(){
-  var all=ventsData.concat(VENTS_PARKED);
-  if(!all.length) return '';
-  if(!styleHasGableEnds()){
-    var n=ventsData.length;
-    VENTS_PARKED=all; ventsData=[];
-    if(typeof selectedKind!=='undefined' && selectedKind==='vent'){ selectedKind=null; selectedVent=-1; }
-    return !n ? '' : ((n===1?'Gable vent':n+' gable vents')+' removed \u2014 a '+(STYLE_LABELS[STYLE]||STYLE)+' roof has no gable ends. Not on your quote; switch to a gable style to bring '+(n===1?'it':'them')+' back.');
+  /* Un-park vents saved under the old Lean-To / Poolhouse rule. A pinned
+     height stays put; an auto vent (cy null) is laid out again for this
+     roof — in the gable when the wall has one, or high under the eave. */
+  if(VENTS_PARKED.length){
+    ventsData=ventsData.concat(VENTS_PARKED);
+    VENTS_PARKED=[];
   }
-  /* Gable style: every vent on a gable-end wall is re-centred on THIS roof's
-     triangle. A height chosen on another roof is meaningless here. */
-  var restored=VENTS_PARKED.length;
-  all.forEach(function(v){ if(v.wall==='front'||v.wall==='back'){ v.cy=null; v._autoCy=true; } });
-  ventsData=all; VENTS_PARKED=[];
-  return restored ? ((restored===1?'Gable vent':restored+' gable vents')+' restored on the '+(STYLE_LABELS[STYLE]||STYLE)+' gable ends.') : '';
+  return '';
 }
 function ventCyIn(vd){
   if(ventIsAuto(vd)) return ventPlace(vd).cy;
-  var f=wallFrame(vd.wall);
-  var wallIn=f.height/(0.2/12);
+  var wallIn=wallHeightInAt(vd.wall, vd.pos);
   var _g=(vd.cy==null) ? ventGableCyIn(vd) : null;
   /* A gable too small to hold the vent (a 4ft-wide gable rises 12in; the vent
      and casing are 14.6in tall) drops it into the wall. It goes right up under
      the plate there (casing top ~1in below it), not a foot down, where it sat
      on top of the door's head casing on a 4x6. Side walls keep their foot. */
-  var _gEnd=(vd.wall==='front'||vd.wall==='back') && styleHasGableEnds();
+  var _gEnd=ventIsGableEnd(vd.wall);
   var cy=(vd.cy==null) ? ((_g!=null) ? _g : (_gEnd ? wallIn-8 : wallIn-12)) : vd.cy;
   var half=4;                                   // the vent is 8in tall
   var minCy=half+2, maxCy=wallIn-half-1;
-  if((vd.wall==='front'||vd.wall==='back') && styleHasGableEnds()){
+  if(_gEnd){
     var gRiseIn=(STYLE==='barn') ? barnProfile().barnH/(0.2/12) : (PITCH*W)/2;
     maxCy=wallIn+gRiseIn-half-2;                // it may ride up into the gable
   }
@@ -13272,7 +13288,6 @@ function buildVentInsertGeo(vW, vH){
 function buildVents(){
   ventMeshes=[];
   if(ventsData.length===0) return;
-  if(!styleHasGableEnds()) return;      // never build a vent with no gable under it
   var vW=VENT_W, vH=VENT_H;           // 16" wide x 8" tall
   var frameMat=(typeof paintMat==='function') ? paintMat(tc,0.1)
     : new THREE.MeshStandardMaterial({color:tc, roughness:0.6, metalness:0.0});
@@ -14654,7 +14669,7 @@ function buildInterior(){
       if(winRetQ(wd)) return;
       var ww=wd.w*0.2/12, wh=wd.h*0.2/12;
       if(wd.cy==null) wd.cy=52;
-      var minCy=wd.h/2+3, maxCy=windowCeilingIn(wd.wall, wd.h);
+      var minCy=wd.h/2+3, maxCy=windowCeilingIn(wd.wall, wd.h, wd.pos, wd.w);
       var cy=Math.max(minCy,Math.min(maxCy,wd.cy))*0.2/12;
       holes.push({c:posToAxis(wall,wd.pos,wd.w), half:ww/2, top:cy+wh/2, bot:cy-wh/2});
     });
@@ -19646,8 +19661,11 @@ function refreshInterior(){
 
 // ---- VENTS (8"x16", movable; placed centered on the gable) ----
 function addVent(){
-  if(!styleHasGableEnds()){ showToast('Gable vents need a gable end \u2014 '+(STYLE_LABELS[STYLE]||STYLE)+' roofs do not have one.'); return; }
+  /* Default wall: the active wall, or the tall front wall of a lean-to
+     (under the eave) when nothing has been picked yet. Vents may go on
+     any wall after that. */
   var wall=(typeof ADD_WALL!=='undefined'?ADD_WALL:'front');
+  if(typeof STYLE!=='undefined' && STYLE==='leanto' && (!ADD_WALL || ADD_WALL==='front')) wall='front';
   var r=ventCyRange(wall);
   /* CENTRED IN THE GABLE on a gable-end wall — dead centre of the triangle,
      which is where a gable vent goes and where you would have dragged it
@@ -19691,18 +19709,41 @@ function removeVent(){
   }
 }
 // Vertical range (inches) a vent can occupy on its wall, including the gable.
-function ventCyRange(wall){
-  var wallIn=H*12, minCy=8/2+3, maxCy=wallIn-8/2-1;
-  if((wall==='front'||wall==='back') && STYLE!=='leanto'){
+function ventCyRange(wall, pos){
+  var wallIn=wallHeightInAt(wall, pos), minCy=8/2+3, maxCy=wallIn-8/2-1;
+  if((wall==='front'||wall==='back') && typeof styleHasGableEnds==='function' && styleHasGableEnds()){
     var gRiseIn=(STYLE==='barn') ? barnProfile().barnH/(0.2/12) : (PITCH*W)/2;
     maxCy=wallIn+gRiseIn-8/2-2;
   }
   return {min:minCy, max:maxCy};
 }
+/* Low / High quick placement. Low is a pinned height near the floor (18in
+   to the centre, so the 8in louvre plus casing sits clearly on the wall).
+   High hands the vent back to auto layout: in the gable when the wall has
+   one, otherwise up under the eave / frieze. */
+var VENT_LOW_CY_IN=18;
+function ventLowCyIn(wall, pos){
+  var r=ventCyRange(wall, pos);
+  return Math.max(r.min, Math.min(r.max, VENT_LOW_CY_IN));
+}
+function placeVentHigh(){
+  if(selectedKind!=='vent' || selectedVent<0 || !ventsData[selectedVent]) return;
+  var vd=ventsData[selectedVent];
+  vd.cy=null; vd._autoCy=true;
+  if(!EDIT_MODE) toggleEditMode(); else { buildShed(); syncEditorPanel(); }
+  if(typeof syncVentHeightUI==='function') syncVentHeightUI();
+}
+function placeVentLow(){
+  if(selectedKind!=='vent' || selectedVent<0 || !ventsData[selectedVent]) return;
+  var vd=ventsData[selectedVent];
+  vd.cy=ventLowCyIn(vd.wall, vd.pos); delete vd._autoCy;
+  if(!EDIT_MODE) toggleEditMode(); else { buildShed(); syncEditorPanel(); }
+  if(typeof syncVentHeightUI==='function') syncVentHeightUI();
+}
 function setVentHeight(sliderVal){
   if(selectedKind!=='vent' || selectedVent<0 || !ventsData[selectedVent]) return;
   var vd=ventsData[selectedVent];
-  var r=ventCyRange(vd.wall);
+  var r=ventCyRange(vd.wall, vd.pos);
   vd.cy = r.min + (sliderVal/100)*(r.max-r.min); delete vd._autoCy;
   var lbl=document.getElementById('ventHeightVal');
   if(lbl) lbl.textContent = Math.round(vd.cy/12*10)/10 + " ft";
@@ -19714,11 +19755,16 @@ function syncVentHeightUI(){
   var on=(selectedKind==='vent' && selectedVent>=0 && ventsData[selectedVent]);
   if(box) box.style.display=on?'block':'none';
   if(on){
-    var vd=ventsData[selectedVent], r=ventCyRange(vd.wall);
-    var pct=Math.round((vd.cy-r.min)/(r.max-r.min)*100);
-    pct=Math.max(0,Math.min(100,pct));
+    var vd=ventsData[selectedVent], r=ventCyRange(vd.wall, vd.pos);
+    var cy=(typeof ventCyIn==='function')?ventCyIn(vd):vd.cy;
+    var pct=Math.round((cy-r.min)/(r.max-r.min)*100);
+    pct=Math.max(0,Math.min(100,isFinite(pct)?pct:0));
     var sl=document.getElementById('ventHeightSlider'); if(sl) sl.value=pct;
-    var lbl=document.getElementById('ventHeightVal'); if(lbl) lbl.textContent=Math.round(vd.cy/12*10)/10+" ft";
+    var lbl=document.getElementById('ventHeightVal'); if(lbl) lbl.textContent=Math.round(cy/12*10)/10+" ft";
+    var lowBtn=document.getElementById('ventPlaceLow'), highBtn=document.getElementById('ventPlaceHigh');
+    var isAuto=ventIsAuto(vd), isLow=!isAuto && Math.abs(cy-ventLowCyIn(vd.wall, vd.pos))<1.5;
+    function arm(el, on){ if(!el) return; el.style.outline=on?'2px solid #2BB5E8':'none'; el.style.background=on?'rgba(43,181,232,.18)':'var(--d3)'; }
+    arm(lowBtn, isLow); arm(highBtn, isAuto);
   }
 }
 
@@ -21473,10 +21519,9 @@ function applyDesignConfig(c){
     ventsData=Array.isArray(c.vents)?dropStacked(c.vents, ['wall','pos','cy']):[];
     VENTS_PARKED=Array.isArray(c.ventsParked)?c.ventsParked.slice():[];
     ADDONS_PARKED=(c.addonsParked&&typeof c.addonsParked==='object')?Object.assign({},c.addonsParked):{};
-    /* A design saved before this fix may hold vents on a Lean-To/Poolhouse
-       (they were priced but floating). Park them quietly so the load matches
-       what the switch would do. */
-    if(typeof STYLE!=='undefined' && !styleHasGableEnds() && ventsData.length){ VENTS_PARKED=VENTS_PARKED.concat(ventsData); ventsData=[]; }
+    /* Old Lean-To / Poolhouse saves parked vents (kept off the shed and the
+       quote). Put them back so the design shows and prices what was saved. */
+    if(VENTS_PARKED.length){ ventsData=(Array.isArray(ventsData)?ventsData:[]).concat(VENTS_PARKED); VENTS_PARKED=[]; }
     VENT_COLOR=(c.ventColor==='white')?'white':'black';
     try{ document.querySelectorAll('.vent-color-opt').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-vc')===VENT_COLOR); }); }catch(e){}
     if(Array.isArray(c.shelves))shelvesData=dropStacked(c.shelves, ['wall','pos','cy','depth','len']);
