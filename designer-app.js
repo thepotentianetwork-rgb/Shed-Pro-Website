@@ -1441,7 +1441,6 @@ var renderer, scene, camera, shedGroup, padMesh, skyDome, mountainGroup, mountai
 var ambLight, hemiLight, sunLight, fillLight, rimLight;  // refs for day/night toggle
 var shedLights=[];  // dynamic interior/exterior/soffit lights for electrical pkgs
 var logoTex, floatLogos;
-var LOGO_URI="data:image/png;base64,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";
 var drag=false, prev={x:0,y:0}, phi=1.15, theta=0.6, radius=7.5, autoR=true, touch=null;
 var userZoomed=false;   // once the person scrolls/pinches, stop auto-framing
 /* FRAME THE SHED — radius was a fixed 7.5 regardless of shed size or viewport,
@@ -1882,11 +1881,13 @@ function init(){
   scene.add(mountainGroup);
 
   // Brand logos floating in the background as a subtle, faded backdrop pattern.
-  /* SP-33 — the four ground-ring logos are retired. One watermark now sits
-     on each of the four shed walls (see placeWallWatermarks). floatLogos is
-     kept empty so positionGroundLogos() is a no-op for older call sites. */
-  floatLogos=[];
-  if(typeof ensureWallMarkTex==='function') ensureWallMarkTex();
+  /* SP-33 — four ground logos, one per side, on the grass. Nando's keyed
+     mark replaces the old house-and-swirl URI. They lie flat; the BOTTOM
+     edge faces outward (toward a viewer standing outside that side) and
+     the top points toward the shed. Size is a larger-medium 4–6ft, scaled
+     with the shed. positionGroundLogos() places them clear of the pad,
+     porch and any ramp on every rebuild. */
+  if(typeof createGroundLogos==='function') createGroundLogos();
 
   // Shed group
   shedGroup=new THREE.Group();
@@ -5002,314 +5003,116 @@ function matteMat(color){
    a fixed radius would be swallowed by a 12x20 slab and stranded in the field
    on an 8x8. The gravel bed is the widest foundation (footprint + 0.24) plus
    its timber frame, so that sets the clearance. */
-/* SP-33 — ONE WALL WATERMARK PER SIDE.
-   Replaces the four ground-ring logos. Each exterior side (front, back, left,
-   right) gets a single ShedPro mark on the siding, sized to a tasteful 16–26in,
-   kept off doors, windows, vents, porch lights and porch openings, and sitting
-   just proud of the wall (and of board-and-batten strips). A full-length porch
-   uses the enclosed wall already described by wallFrame(); a partial porch also
-   considers the stepped-in face and picks the larger clear field. Lean-to side
-   walls cap the mark under the sloped plate. The same meshes are in the live
-   3D view, so captureRenders() photographs them automatically. Existing saved
-   CRM images are not back-filled. */
-var WALL_MARK_SRC='designer-env/shedpro-wall-mark.png';
-var WALL_MARK_ASPECT=683/705;          // width / height of the keyed PNG
-var WALL_MARK_OPACITY=0.46;
-var WALL_MARK_PREF_IN=22;              // preferred height, inches
-var WALL_MARK_MIN_IN=12;
-var WALL_MARK_MAX_IN=26;
-var WALL_MARK_EDGE_PAD=6*0.2/12;       // 6in off corners / plate / floor
-var WALL_MARK_HOLE_PAD=4*0.2/12;       // 4in off openings (covers casing)
-var wallMarkTex=null;
-var wallMarks=[];
+/* SP-33 — FOUR GROUND LOGOS, ONE PER SIDE, ON THE GRASS.
+   Restores the v447 lawn ring (not wall watermarks). Nando's keyed
+   transparent mark replaces the old house-and-swirl data URI. Each logo
+   lies flat on the grass just outside the pad / porch / ramp; its BOTTOM
+   edge faces outward (toward a viewer standing outside that side) and its
+   top points toward the shed. Size is a larger-medium 4–6ft, scaled with
+   the shed so the marks stay in a normal camera frame. The same meshes
+   live on the scene, so captureRenders() photographs them automatically.
+   Existing saved CRM images are not back-filled. */
+var GROUND_MARK_SRC='designer-env/shedpro-ground-mark.png';
+var GROUND_MARK_ASPECT=683/705;        // width / height of the keyed PNG
+var GROUND_MARK_OPACITY=0.62;
+var GROUND_MARK_MIN_FT=4;
+var GROUND_MARK_MAX_FT=6;
+var GROUND_MARK_MARGIN=0.08;           // ~5in of grass past the pad or ramp toe
 
-function ensureWallMarkTex(){
-  if(wallMarkTex) return wallMarkTex;
+function ensureGroundLogoTex(){
+  if(logoTex) return logoTex;
   if(typeof THREE==='undefined') return null;
   try{
-    wallMarkTex=new THREE.TextureLoader().load(WALL_MARK_SRC, function(){
-      if(typeof placeWallWatermarks==='function' && typeof shedGroup!=='undefined' && shedGroup)
-        placeWallWatermarks();
+    logoTex=new THREE.TextureLoader().load(GROUND_MARK_SRC, function(){
+      if(typeof positionGroundLogos==='function') positionGroundLogos();
     });
   }catch(e){
-    wallMarkTex=new THREE.Texture();
+    logoTex=new THREE.Texture();
   }
-  if(THREE.sRGBEncoding!=null) wallMarkTex.encoding=THREE.sRGBEncoding;
-  wallMarkTex.__persist=true;
-  return wallMarkTex;
-}
-function clearWallWatermarks(){
-  (wallMarks||[]).forEach(function(m){
-    if(!m) return;
-    if(m.parent) m.parent.remove(m);
-    if(m.geometry && m.geometry.dispose) m.geometry.dispose();
-    if(m.material){
-      m.material.map=null;
-      if(m.material.dispose) m.material.dispose();
-    }
-  });
-  wallMarks=[];
-}
-function wallMarkStandoff(){
-  var INCH=0.2/12;
-  var bat=(typeof SIDING!=='undefined' && SIDING==='board-batten') ? 0.75*INCH : 0;
-  return 0.025 + bat + 0.008;          // outer siding face + battens + epsilon
-}
-function wallMarkAxisLocal(f, ac){
-  if(f.ax==='x') return (ac - (f.ctr - f.ux*(f.len/2))) / (f.ux || 1);
-  return (ac - (f.ctr - f.uz*(f.len/2))) / (f.uz || 1);
-}
-function wallMarkTopY(wall, f, u0, u1){
-  var top=f.height;
-  if(typeof STYLE!=='undefined' && STYLE==='leanto' && (wall==='left'||wall==='right')){
-    function at(u){
-      u=Math.max(0, Math.min(f.len, u));
-      var ac=(f.ax==='x')
-        ? (f.ctr - f.ux*(f.len/2) + f.ux*u)
-        : (f.ctr - f.uz*(f.len/2) + f.uz*u);
-      var l=(typeof encLft==='function') ? encLft()*0.2 : ((typeof L!=='undefined'?L:12)*0.2);
-      var back=(typeof LEAN_BACK_H!=='undefined' && LEAN_BACK_H>0) ? LEAN_BACK_H : f.height;
-      return back + (f.height-back)*((ac + l/2)/Math.max(l,1e-9));
-    }
-    top=Math.min(at(u0), at(u1), at((u0+u1)/2));
-  }
-  return top;
-}
-function wallMarkGatherHoles(wall, inset){
-  var INCH=0.2/12;
-  var f=wallFrame(wall);
-  if(!f) return [];
-  var h=f.height, holes=[];
-  function add(c, half, bot, top){
-    if(!isFinite(c) || !isFinite(half)) return;
-    holes.push({c:c, half:half, bot:bot, top:top});
-  }
-  (typeof windowsData!=='undefined' && windowsData ? windowsData : []).forEach(function(wd){
-    if(!wd || wd.wall!==wall) return;
-    if(typeof winRetQ==='function' && winRetQ(wd)) return;
-    var ww=wd.w*INCH, wh=wd.h*INCH;
-    var cy=((wd.cy==null)?52:wd.cy)*INCH;
-    add(posToAxis(wall, wd.pos, wd.w), ww/2, cy-wh/2, cy+wh/2);
-  });
-  (typeof doorsData!=='undefined' && doorsData ? doorsData : []).forEach(function(dd){
-    if(!dd || dd.wall!==wall) return;
-    var dwi=dd.w*INCH, dhi=Math.min(dd.h*INCH, h-0.12);
-    var half=dwi/2, top=dhi;
-    if(dd.style==='fairytale' && typeof ftTrimReach==='function'){
-      var reach=ftTrimReach();
-      half+=reach; top+=reach;
-    }
-    add(posToAxis(wall, dd.pos, dd.w), half, 0, top);
-  });
-  if(typeof porchFilterHoles==='function')
-    holes=porchFilterHoles(wall, holes, h, !!inset);
-  (typeof ventsData!=='undefined' && ventsData ? ventsData : []).forEach(function(vd){
-    if(!vd || vd.wall!==wall) return;
-    var ac=posToAxis(wall, vd.pos, 16);
-    if(typeof porchCoversAxis==='function' && porchCoversAxis(wall, ac)!==!!inset) return;
-    var vpl=(typeof ventPlace==='function') ? ventPlace(vd) : {pos:vd.pos, cy:vd.cy||80, caseIn:3.3};
-    var vcy=(vpl.cy!=null?vpl.cy:80)*INCH;
-    var vc=(vpl.caseIn!=null?vpl.caseIn:3.3)*INCH;
-    var Vw=(typeof VENT_W!=='undefined'?VENT_W:16*INCH), Vh=(typeof VENT_H!=='undefined'?VENT_H:8*INCH);
-    add(posToAxis(wall, vpl.pos, 16), Vw/2+vc, vcy-Vh/2-vc, vcy+Vh/2+vc);
-  });
-  (typeof porchLightsData!=='undefined' && porchLightsData ? porchLightsData : []).forEach(function(pl){
-    if(!pl || pl.wall!==wall || pl.ret) return;
-    var ac=posToAxis(wall, pl.pos||0.5, 10);
-    if(typeof porchCoversAxis==='function' && porchCoversAxis(wall, ac)!==!!inset) return;
-    var cy=(typeof PL_Y_FT!=='undefined'?PL_Y_FT:6)*0.2;
-    add(ac, 6*INCH, cy-8*INCH, cy+8*INCH);
-  });
-  return holes;
-}
-function wallMarkFaces(wall){
-  var f=wallFrame(wall);
-  if(!f) return [];
-  var faces=[{frame:f, inset:false, holes:wallMarkGatherHoles(wall, false)}];
-  if(typeof porchIsPartial==='function' && porchIsPartial() && typeof porchInsetFrame==='function'){
-    var inset=porchInsetFrame();
-    if(inset && inset.porchInset && ((inset.ax==='x' && (wall==='front'||wall==='back')) ||
-                                     (inset.ax==='z' && (wall==='left'||wall==='right')))){
-      /* porchInsetFrame is only the porch's own wall (front or right). */
-      var r=(typeof porchRect==='function') ? porchRect() : null;
-      if(r && r.wall===wall)
-        faces.push({frame:inset, inset:true, holes:wallMarkGatherHoles(wall, true)});
-    }
-  }
-  return faces;
-}
-function wallMarkUnique(vals){
-  var s=vals.slice().sort(function(a,b){ return a-b; }), out=[];
-  for(var i=0;i<s.length;i++){
-    if(!out.length || Math.abs(s[i]-out[out.length-1])>1e-6) out.push(s[i]);
-  }
-  return out;
-}
-function wallMarkGaps(blocked, lo, hi){
-  var iv=blocked.map(function(b){ return [Math.max(lo,b[0]), Math.min(hi,b[1])]; })
-    .filter(function(b){ return b[1]-b[0]>1e-6; })
-    .sort(function(a,b){ return a[0]-b[0]; });
-  var gaps=[], cur=lo;
-  iv.forEach(function(b){
-    if(b[0]>cur+1e-6) gaps.push([cur, b[0]]);
-    if(b[1]>cur) cur=b[1];
-  });
-  if(hi>cur+1e-6) gaps.push([cur, hi]);
-  return gaps;
-}
-function wallMarkScore(rect, prefer){
-  var rw=rect.u1-rect.u0, rh=rect.y1-rect.y0;
-  var maxH=Math.min(rh, rw/WALL_MARK_ASPECT);
-  if(maxH<=0) return -1e9;
-  var size=Math.min(prefer.prefH, maxH);
-  var s=size*1000;
-  if(maxH>=prefer.prefH) s+=80;
-  var cu=(rect.u0+rect.u1)/2, cy=(rect.y0+rect.y1)/2;
-  s-=Math.abs(cu-prefer.ctrU)*18;
-  s-=Math.abs(cy-prefer.idealY)*12;
-  return s;
-}
-/* Largest clear axis-aligned rectangle on a face, with a slight preference
-   for the wall's horizontal centre and a mid-upper height. Pure; used by tests. */
-function largestClearRect(u0, u1, y0, yTopFn, obstacles, prefer){
-  var xs=wallMarkUnique([u0, u1]);
-  (obstacles||[]).forEach(function(o){
-    if(o.u1<=u0 || o.u0>=u1 || o.y1<=y0) return;
-    xs.push(Math.max(u0, Math.min(u1, o.u0)));
-    xs.push(Math.max(u0, Math.min(u1, o.u1)));
-  });
-  xs=wallMarkUnique(xs);
-  var best=null;
-  for(var i=0;i<xs.length;i++){
-    for(var j=i+1;j<xs.length;j++){
-      var L=xs[i], R=xs[j];
-      if(R-L<0.04) continue;
-      var top=(typeof yTopFn==='function') ? yTopFn(L,R) : yTopFn;
-      if(top-y0<0.04) continue;
-      var blocked=[];
-      (obstacles||[]).forEach(function(o){
-        if(o.u1<=L+1e-8 || o.u0>=R-1e-8) return;
-        blocked.push([o.y0, o.y1]);
-      });
-      wallMarkGaps(blocked, y0, top).forEach(function(g){
-        var rect={u0:L, u1:R, y0:g[0], y1:g[1]};
-        var sc=wallMarkScore(rect, prefer);
-        if(!best || sc>best.score) best={u0:L,u1:R,y0:g[0],y1:g[1],score:sc};
-      });
-    }
-  }
-  return best;
-}
-function wallMarkPlaceInRect(rect, prefer){
-  var rw=rect.u1-rect.u0, rh=rect.y1-rect.y0;
-  var h=Math.min(prefer.maxH, prefer.prefH, rh, rw/WALL_MARK_ASPECT);
-  if(h<prefer.minH) h=Math.min(rh, rw/WALL_MARK_ASPECT);  // still place, just smaller
-  if(h<=0.04) return null;
-  var w=h*WALL_MARK_ASPECT;
-  var u=prefer.ctrU;
-  if(u-w/2<rect.u0) u=rect.u0+w/2;
-  if(u+w/2>rect.u1) u=rect.u1-w/2;
-  var y=prefer.idealY;
-  if(y-h/2<rect.y0) y=rect.y0+h/2;
-  if(y+h/2>rect.y1) y=rect.y1-h/2;
-  return {u:u, y:y, w:w, h:h};
-}
-function wallMarkPlacement(wall){
-  var INCH=0.2/12;
-  var faces=wallMarkFaces(wall);
-  var prefH=WALL_MARK_PREF_IN*INCH, minH=WALL_MARK_MIN_IN*INCH, maxH=WALL_MARK_MAX_IN*INCH;
-  var best=null, bestPlace=null, bestFace=null;
-  faces.forEach(function(face){
-    var f=face.frame, pad=WALL_MARK_EDGE_PAD, hpad=WALL_MARK_HOLE_PAD;
-    var obs=(face.holes||[]).map(function(hl){
-      var loc=wallMarkAxisLocal(f, hl.c);
-      return {u0:loc-(hl.half||0)-hpad, u1:loc+(hl.half||0)+hpad,
-              y0:(hl.bot||0)-hpad, y1:(hl.top||0)+hpad};
-    });
-    var prefer={
-      prefH:prefH, minH:minH, maxH:maxH,
-      ctrU:f.len/2,
-      idealY:Math.max(pad+prefH/2, Math.min(f.height-pad-prefH/2, f.height*0.58))
-    };
-    var rect=largestClearRect(pad, f.len-pad, pad, function(L,R){
-      return wallMarkTopY(wall, f, L, R) - pad;
-    }, obs, prefer);
-    if(!rect) return;
-    var place=wallMarkPlaceInRect(rect, prefer);
-    if(!place) return;
-    /* Prefer the inset porch wall whenever it can hold at least a minimum-
-       sized mark — that stepped-in face is the enclosed front, the one you
-       actually look at from the porch. Outer stubs only win if the inset is
-       too cramped (a wide door filling a short porch). */
-    var sc=rect.score + (face.inset ? (place.h>=minH ? 10000 : place.h*40) : 0);
-    if(!best || sc>best){ best=sc; bestPlace=place; bestFace=face; }
-  });
-  if(!bestPlace || !bestFace) return null;
-  var f=bestFace.frame, off=wallMarkStandoff();
-  var ac=(f.ax==='x')
-    ? (f.ctr - f.ux*(f.len/2) + f.ux*bestPlace.u)
-    : (f.ctr - f.uz*(f.len/2) + f.uz*bestPlace.u);
-  var nx=(f.ax==='x') ? 0 : f.nx, nz=(f.ax==='x') ? f.nz : 0;
-  var x, z;
-  if(f.ax==='x'){ x=ac; z=f.fixed + (f.nz||0)*off; }
-  else          { x=f.fixed + (f.nx||0)*off; z=ac; }
-  var rotY=0;
-  if(wall==='back') rotY=Math.PI;
-  else if(wall==='left') rotY=-Math.PI/2;
-  else if(wall==='right') rotY=Math.PI/2;
-  return {wall:wall, x:x, y:bestPlace.y, z:z, w:bestPlace.w, h:bestPlace.h, rotY:rotY,
-          inset:!!bestFace.inset, nx:nx, nz:nz};
-}
-function placeWallWatermarks(){
-  clearWallWatermarks();
-  if(typeof THREE==='undefined' || typeof shedGroup==='undefined' || !shedGroup) return;
-  var tex=ensureWallMarkTex();
-  ['front','back','left','right'].forEach(function(wall){
-    var p=(typeof wallMarkPlacement==='function') ? wallMarkPlacement(wall) : null;
-    if(!p) return;
-    var mat=new THREE.MeshBasicMaterial({
-      map:tex||null, transparent:true, opacity:WALL_MARK_OPACITY,
-      depthWrite:false, fog:false, toneMapped:false, side:THREE.FrontSide
-    });
-    var m=new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), mat);
-    m.position.set(p.x, p.y, p.z);
-    m.rotation.y=p.rotY;
-    m.renderOrder=2;
-    m.castShadow=false; m.receiveShadow=false;
-    m.raycast=function(){};
-    m.userData={wallMark:true, wall:wall, inset:!!p.inset};
-    shedGroup.add(m);
-    wallMarks.push(m);
-  });
+  if(THREE.sRGBEncoding!=null) logoTex.encoding=THREE.sRGBEncoding;
+  logoTex.__persist=true;
+  return logoTex;
 }
 
-function positionGroundLogos(){
-  if(!floatLogos || !floatLogos.length) return;
+function createGroundLogos(){
+  (floatLogos||[]).forEach(function(m){
+    if(m && m.parent) m.parent.remove(m);
+    if(m && m.geometry && m.geometry.dispose) m.geometry.dispose();
+    if(m && m.material){ m.material.map=null; if(m.material.dispose) m.material.dispose(); }
+  });
+  floatLogos=[];
+  if(typeof THREE==='undefined' || typeof scene==='undefined' || !scene) return;
+  var tex=ensureGroundLogoTex();
+  [0, Math.PI/2, Math.PI, Math.PI*1.5].forEach(function(a){
+    var side=a===0?'front':a===Math.PI?'back':a===Math.PI/2?'right':'left';
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(GROUND_MARK_ASPECT, 1),
+      new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:GROUND_MARK_OPACITY,
+                                   depthWrite:false, fog:false, toneMapped:false}));
+    m.rotation.order='YXZ';
+    /* v447 used a+PI so the bottom edge faced the shed. Nando: the bottom
+       faces OUTWARD, top toward the shed. Laying the plane with
+       rotation.x=-90 sends texture-down to world +Z, so the yaw is just
+       the side's angle — no extra 180. */
+    m.rotation.y=a;
+    m.rotation.x=-Math.PI/2;                   // lay it on the grass
+    m.position.set(0, 0.004, 0);               // positionGroundLogos sets this
+    m.renderOrder=1;
+    m.castShadow=false;
+    m.receiveShadow=false;
+    m.raycast=function(){};
+    m.userData={ang:a, side:side, groundLogo:true};
+    scene.add(m);
+    floatLogos.push(m);
+  });
+  positionGroundLogos();
+}
+/* Larger-medium: 4ft on an 8x8, 5ft on a 10x12, 6ft on a 12x16 or bigger. */
+function groundLogoSize(){
+  var w=(typeof W!=='undefined'?W:8)*0.2, l=(typeof L!=='undefined'?L:12)*0.2;
+  var mn=GROUND_MARK_MIN_FT*0.2, mx=GROUND_MARK_MAX_FT*0.2;
+  return Math.max(mn, Math.min(mx, Math.min(w,l)*0.5));
+}
+/* Half-extent of the occupied ground, per side: foundation / gravel frame,
+   and a ramp toe when one is built on that wall. W×L already includes a
+   porch or awning (syncPorchFootprint), so the porch deck stays inside. */
+function groundLogoExtents(){
   var w=(typeof W!=='undefined'?W:8)*0.2, l=(typeof L!=='undefined'?L:12)*0.2;
   var FR_T=1.5*0.2/12;
-  var padHalfW=w/2+0.12+FR_T, padHalfL=l/2+0.12+FR_T;   // widest foundation + frame
-  /* v449 — roughly double. Was 0.55 of the short side with a 1.1 floor, which
-     put a 8x12's mark at 1.10 — small enough to read as a scatter detail. At
-     1.05 with a 1.9 floor each logo comes out about as wide as the shed
-     itself, which is what "around the shed" should look like from a normal
-     camera height. Checked that adjacent marks still do not meet at the
-     corners on any size. */
-  var size=Math.max(1.9, Math.min(w,l)*1.05);           // scales with the shed
-  /* v450 — tucked in close. The margin is the distance from the foundation's
-     edge to the logo's NEAR edge, so it moves the mark without resizing it.
-     0.22 (~13in of bare grass) left them reading as a separate ring; 0.04
-     (~2.5in) sits them right up against the pad. Still a positive number, so
-     nothing overlaps the foundation at any size — which matters because the
-     gravel frame stands proud and a logo underneath it would clip. */
-  var gap=0.04+size/2;                                  // clear of the foundation
+  var padW=w/2+0.12+FR_T, padL=l/2+0.12+FR_T;
+  var ext={front:padL, back:padL, left:padW, right:padW};
+  try{
+    if(typeof ADDONS!=='undefined' && ADDONS && ADDONS.ramp &&
+       typeof FOUNDATION_LIFT!=='undefined' && FOUNDATION_LIFT>0.001 &&
+       typeof rampDoors==='function'){
+      var run=FOUNDATION_LIFT*((typeof RAMP_RUN_RATIO==='number')?RAMP_RUN_RATIO:4);
+      rampDoors().forEach(function(dd){
+        if(!dd || ext[dd.wall]==null) return;
+        var f=(typeof wallFrame==='function')?wallFrame(dd.wall):null;
+        if(!f) return;
+        var outN=(f.ax==='x')?f.nz:f.nx;
+        var ac=(typeof posToAxis==='function')?posToAxis(dd.wall, dd.pos, dd.w):0;
+        var fx=(typeof porchFixedAt==='function')?porchFixedAt(f, dd.wall, ac):f.fixed;
+        var toe=Math.abs((fx||0)+outN*(0.025+run));
+        ext[dd.wall]=Math.max(ext[dd.wall], toe);
+      });
+    }
+  }catch(e){}
+  return ext;
+}
+function positionGroundLogos(){
+  if(!floatLogos || !floatLogos.length) return;
+  var size=groundLogoSize();
+  var gap=GROUND_MARK_MARGIN+size/2;
+  var ext=groundLogoExtents();
   floatLogos.forEach(function(m){
-    var a=m.userData.ang, x=0, z=0;
-    if(a===0)                    z= padHalfL+gap;
-    else if(a===Math.PI)         z=-(padHalfL+gap);
-    else if(a===Math.PI/2)       x= padHalfW+gap;
-    else                         x=-(padHalfW+gap);
+    var side=m.userData.side, x=0, z=0;
+    if(side==='front')      z= ext.front+gap;
+    else if(side==='back')  z=-(ext.back+gap);
+    else if(side==='right') x= ext.right+gap;
+    else                    x=-(ext.left+gap);
     m.position.set(x, 0.004, z);
     m.scale.set(size, size, 1);
+    m.visible=true;
   });
 }
 var _deferDispose=[], _deferPending=false;
@@ -6942,7 +6745,6 @@ function buildShed(){
   buildFoundation();
   buildFloor();
   if(typeof positionGroundLogos==='function') positionGroundLogos();
-  if(typeof placeWallWatermarks==='function') placeWallWatermarks();
   buildWallPickers();
   if(typeof alignAllWoodTrim==='function') alignAllWoodTrim(shedGroup);
 
