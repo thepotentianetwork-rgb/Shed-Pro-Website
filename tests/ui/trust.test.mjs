@@ -12,11 +12,12 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const INDEX = readFileSync(join(REPO, 'index.html'), 'utf8');
 const DT_SRC = readFileSync(join(REPO, 'designer-trust.js'), 'utf8');
-const DESIGNER = readFileSync(join(REPO, 'designer.html'), 'utf8');
+const DESIGNER = DESIGNER_SOURCE;
 
 function decode(s) {
   return s.replace(/<br\s*\/?>/g, '\n').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -33,7 +34,12 @@ function homeReviews() {
 }
 function loadDT(now) {
   const store = {};
-  const ctx = { window: {}, document: { readyState: 'loading', addEventListener() {} },
+  const ctx = { window: {}, document: {
+      readyState: 'loading',
+      addEventListener() {},
+      querySelector() { return null; },
+      getElementById() { return null; },
+    },
     sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } },
     matchMedia: () => ({ matches: false }), getComputedStyle: () => ({}), setInterval, clearInterval, setTimeout };
   ctx.window = ctx; vm.createContext(ctx);
@@ -72,7 +78,7 @@ test('promo banners and $500-off copy are gone from the home page and designer',
   assert.ok(!DESIGNER.includes('$500 promo'));
   assert.ok(!DESIGNER.includes('class="pad-promo"'));
   assert.ok(DESIGNER.includes("DT.promoHTML('quote')"), 'quote form still calls the (now empty) hook');
-  assert.ok(DESIGNER.includes('<script src="designer-trust.js"></script>'));
+  assert.ok(/src="designer-trust\.js"/.test(DESIGNER), 'designer still loads designer-trust.js');
 });
 
 test('Modern Studio lean-to: one big vertical window, head level with the door head, clear of the walls', () => {

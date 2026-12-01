@@ -11,9 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import { loadDesigner, meshes } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const HTML = readFileSync(join(REPO, 'designer.html'), 'utf8');
+const HTML = DESIGNER_SOURCE;
 const DU_SRC = readFileSync(join(REPO, 'designer-upgrade.js'), 'utf8');
 const PC_SRC = readFileSync(join(REPO, 'paint-codes.js'), 'utf8');
 

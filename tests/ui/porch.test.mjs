@@ -22,9 +22,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const { c } = loadDesigner();
-const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'designer.html'), 'utf8');
+const HTML = DESIGNER_SOURCE;
 
 /* The one ladder, asked of the page rather than written here — a test that
    carried its own copy would pass while the file drifted. */

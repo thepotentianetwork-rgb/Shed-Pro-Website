@@ -232,14 +232,28 @@ function maxH(){
   if(!host) return;
   var vp=document.querySelector('.vp'); if(vp) host.style.setProperty('--dt-maxh', Math.max(160, vp.clientHeight-28)+'px');
 }
+var _hookTries=0;
+function hooksWhenReady(){
+  mountFoundationPromo();
+  hookReview();
+  /* DCL and load now fire before designer-upgrade.js (the engine is loaded
+     after a paint frame), so retry until DU is present. */
+  if((!window.DU || !DU.renderReview || !DU.renderReview._dt) && _hookTries++<80){
+    setTimeout(hooksWhenReady, 100);
+  }
+}
 function init(){
   if(!document.getElementById('dt-style')){
     var st=document.createElement('style'); st.id='dt-style'; st.textContent=CSS; document.head.appendChild(st);
   }
-  mountFoundationPromo();
-  hookReview();
+  /* Mount the bubble immediately. This file is deferred and listed before
+     designer-app.js, so the document is already parsed and .vp exists, but
+     DOMContentLoaded has not fired yet (it waits for the 1.2MB engine). Waiting
+     for DCL would put the first popup behind the engine compile again. */
   mountBubble(); maxH();
+  hooksWhenReady();
   window.addEventListener('resize', maxH);
 }
-if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+if(document.querySelector('.vp') || document.readyState!=='loading') init();
+else document.addEventListener('DOMContentLoaded', init);
 })();

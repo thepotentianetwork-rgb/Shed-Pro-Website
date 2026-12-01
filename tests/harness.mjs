@@ -1,6 +1,6 @@
 // Load designer.html's script for real, with THREE present and a stubbed canvas,
 // so buildShed() produces actual meshes we can measure.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -102,6 +102,11 @@ export function loadDesigner(opts) {
     for (const n of ['ambLight','hemiLight','sunLight','fillLight','rimLight']) c[n] = L();
   };
   const scripts = [...HTML.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  /* The engine used to live in an inline <script> in designer.html. It now
+     lives in designer-app.js so the page can paint first; tests still need
+     the same buildShed() globals. */
+  const appPath = join(REPO, 'designer-app.js');
+  if (existsSync(appPath)) scripts.splice(Math.max(0, scripts.length - 1), 0, readFileSync(appPath, 'utf8'));
   const warns = [];
   for (const s of scripts) {
     try { vm.runInContext(s, c, { filename: 'designer.html' }); }
