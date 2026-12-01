@@ -380,7 +380,8 @@ function curMode(){
 function afterBuild(){
   if(!st.ready) return;
   var night=curMode()!=='day';
-  if(typeof floatLogos!=='undefined' && floatLogos) floatLogos.forEach(function(m){ m.visible=false; });
+  /* SP-33 — the four ground logos are the brand marks on the lawn. Realism
+     used to hide the old backdrop ring; leaving them visible is the point. */
   if(typeof shedGroup!=='undefined' && shedGroup){
     shedGroup.traverse(function(o){
       if(!o.isMesh) return;
