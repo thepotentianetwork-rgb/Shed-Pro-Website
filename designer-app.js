@@ -1882,48 +1882,11 @@ function init(){
   scene.add(mountainGroup);
 
   // Brand logos floating in the background as a subtle, faded backdrop pattern.
-  logoTex=new THREE.TextureLoader().load(LOGO_URI);
-  logoTex.encoding=THREE.sRGBEncoding;
+  /* SP-33 — the four ground-ring logos are retired. One watermark now sits
+     on each of the four shed walls (see placeWallWatermarks). floatLogos is
+     kept empty so positionGroundLogos() is a no-op for older call sites. */
   floatLogos=[];
-  // Positions spread across the backdrop (behind/around the shed), varied depth.
-  /* v439 — A RING, NOT A BACKDROP. All five sat at negative z, so they only
-     existed behind the shed: rotate a quarter turn and every one of them was
-     gone. Spread around the full circle instead, so there is always something
-     in view whichever way the shed is turned.
-     Radius, height, size and opacity all vary with the index rather than being
-     uniform — a perfect ring of identical marks reads as a UI element, an
-     uneven scatter reads as backdrop. */
-  /* v447 — FOUR LOGOS, ONE PER SIDE, CLEAR OF THE FOUNDATION.
-     Eight was a ring; this is one squared off to each face. They are placed by
-     positionGroundLogos() rather than here, because the clearance depends on
-     the shed's CURRENT size and foundation — a fixed radius would sit inside a
-     12x20 slab and out in the field on an 8x8.
-     ORIENTATION. A PlaneGeometry laid flat with rotation.x = -90 sends its
-     texture-down to world +Z, so the yaw needed is angle + 180 for the bottom
-     edge to face the shed. Rotation order must be YXZ: on the default XYZ the
-     yaw is applied in the already-tilted frame and they splay. */
-  floatLogos=[];
-  [0, Math.PI/2, Math.PI, Math.PI*1.5].forEach(function(a){
-    var m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),
-      /* v448 — MORE PRESENT. The mark's ink is luminance 159 and the grass is
-         now 99, so 60 steps of raw contrast; at 0.30 opacity only 18 of that
-         survived, which is faint. 0.72 gives 43 — clearly readable without
-         starting to compete with the shed for attention.
-         toneMapped:false keeps the cyan and orange at their authored values.
-         The renderer's tone mapping was rolling the saturated channels toward
-         grey, which is the other half of why the mark looked washed out. */
-      new THREE.MeshBasicMaterial({map:logoTex, transparent:true, opacity:0.72,
-                                   depthWrite:false, fog:false, toneMapped:false}));
-    m.rotation.order='YXZ';
-    m.rotation.y=a+Math.PI;                    // bottom edge toward the shed
-    m.rotation.x=-Math.PI/2;                   // lay it on the grass
-    m.position.set(0, 0.004, 0);               // positionGroundLogos sets this
-    m.renderOrder=1;
-    m.userData={ang:a};
-    scene.add(m);
-    floatLogos.push(m);
-  });
-  positionGroundLogos();
+  if(typeof ensureWallMarkTex==='function') ensureWallMarkTex();
 
   // Shed group
   shedGroup=new THREE.Group();
@@ -5039,6 +5002,287 @@ function matteMat(color){
    a fixed radius would be swallowed by a 12x20 slab and stranded in the field
    on an 8x8. The gravel bed is the widest foundation (footprint + 0.24) plus
    its timber frame, so that sets the clearance. */
+/* SP-33 — ONE WALL WATERMARK PER SIDE.
+   Replaces the four ground-ring logos. Each exterior side (front, back, left,
+   right) gets a single ShedPro mark on the siding, sized to a tasteful 16–26in,
+   kept off doors, windows, vents, porch lights and porch openings, and sitting
+   just proud of the wall (and of board-and-batten strips). A full-length porch
+   uses the enclosed wall already described by wallFrame(); a partial porch also
+   considers the stepped-in face and picks the larger clear field. Lean-to side
+   walls cap the mark under the sloped plate. The same meshes are in the live
+   3D view, so captureRenders() photographs them automatically. Existing saved
+   CRM images are not back-filled. */
+var WALL_MARK_SRC='designer-env/shedpro-wall-mark.png';
+var WALL_MARK_ASPECT=683/705;          // width / height of the keyed PNG
+var WALL_MARK_OPACITY=0.46;
+var WALL_MARK_PREF_IN=22;              // preferred height, inches
+var WALL_MARK_MIN_IN=12;
+var WALL_MARK_MAX_IN=26;
+var WALL_MARK_EDGE_PAD=6*0.2/12;       // 6in off corners / plate / floor
+var WALL_MARK_HOLE_PAD=4*0.2/12;       // 4in off openings (covers casing)
+var wallMarkTex=null;
+var wallMarks=[];
+
+function ensureWallMarkTex(){
+  if(wallMarkTex) return wallMarkTex;
+  if(typeof THREE==='undefined') return null;
+  try{
+    wallMarkTex=new THREE.TextureLoader().load(WALL_MARK_SRC, function(){
+      if(typeof placeWallWatermarks==='function' && typeof shedGroup!=='undefined' && shedGroup)
+        placeWallWatermarks();
+    });
+  }catch(e){
+    wallMarkTex=new THREE.Texture();
+  }
+  if(THREE.sRGBEncoding!=null) wallMarkTex.encoding=THREE.sRGBEncoding;
+  wallMarkTex.__persist=true;
+  return wallMarkTex;
+}
+function clearWallWatermarks(){
+  (wallMarks||[]).forEach(function(m){
+    if(!m) return;
+    if(m.parent) m.parent.remove(m);
+    if(m.geometry && m.geometry.dispose) m.geometry.dispose();
+    if(m.material){
+      m.material.map=null;
+      if(m.material.dispose) m.material.dispose();
+    }
+  });
+  wallMarks=[];
+}
+function wallMarkStandoff(){
+  var INCH=0.2/12;
+  var bat=(typeof SIDING!=='undefined' && SIDING==='board-batten') ? 0.75*INCH : 0;
+  return 0.025 + bat + 0.008;          // outer siding face + battens + epsilon
+}
+function wallMarkAxisLocal(f, ac){
+  if(f.ax==='x') return (ac - (f.ctr - f.ux*(f.len/2))) / (f.ux || 1);
+  return (ac - (f.ctr - f.uz*(f.len/2))) / (f.uz || 1);
+}
+function wallMarkTopY(wall, f, u0, u1){
+  var top=f.height;
+  if(typeof STYLE!=='undefined' && STYLE==='leanto' && (wall==='left'||wall==='right')){
+    function at(u){
+      u=Math.max(0, Math.min(f.len, u));
+      var ac=(f.ax==='x')
+        ? (f.ctr - f.ux*(f.len/2) + f.ux*u)
+        : (f.ctr - f.uz*(f.len/2) + f.uz*u);
+      var l=(typeof encLft==='function') ? encLft()*0.2 : ((typeof L!=='undefined'?L:12)*0.2);
+      var back=(typeof LEAN_BACK_H!=='undefined' && LEAN_BACK_H>0) ? LEAN_BACK_H : f.height;
+      return back + (f.height-back)*((ac + l/2)/Math.max(l,1e-9));
+    }
+    top=Math.min(at(u0), at(u1), at((u0+u1)/2));
+  }
+  return top;
+}
+function wallMarkGatherHoles(wall, inset){
+  var INCH=0.2/12;
+  var f=wallFrame(wall);
+  if(!f) return [];
+  var h=f.height, holes=[];
+  function add(c, half, bot, top){
+    if(!isFinite(c) || !isFinite(half)) return;
+    holes.push({c:c, half:half, bot:bot, top:top});
+  }
+  (typeof windowsData!=='undefined' && windowsData ? windowsData : []).forEach(function(wd){
+    if(!wd || wd.wall!==wall) return;
+    if(typeof winRetQ==='function' && winRetQ(wd)) return;
+    var ww=wd.w*INCH, wh=wd.h*INCH;
+    var cy=((wd.cy==null)?52:wd.cy)*INCH;
+    add(posToAxis(wall, wd.pos, wd.w), ww/2, cy-wh/2, cy+wh/2);
+  });
+  (typeof doorsData!=='undefined' && doorsData ? doorsData : []).forEach(function(dd){
+    if(!dd || dd.wall!==wall) return;
+    var dwi=dd.w*INCH, dhi=Math.min(dd.h*INCH, h-0.12);
+    var half=dwi/2, top=dhi;
+    if(dd.style==='fairytale' && typeof ftTrimReach==='function'){
+      var reach=ftTrimReach();
+      half+=reach; top+=reach;
+    }
+    add(posToAxis(wall, dd.pos, dd.w), half, 0, top);
+  });
+  if(typeof porchFilterHoles==='function')
+    holes=porchFilterHoles(wall, holes, h, !!inset);
+  (typeof ventsData!=='undefined' && ventsData ? ventsData : []).forEach(function(vd){
+    if(!vd || vd.wall!==wall) return;
+    var ac=posToAxis(wall, vd.pos, 16);
+    if(typeof porchCoversAxis==='function' && porchCoversAxis(wall, ac)!==!!inset) return;
+    var vpl=(typeof ventPlace==='function') ? ventPlace(vd) : {pos:vd.pos, cy:vd.cy||80, caseIn:3.3};
+    var vcy=(vpl.cy!=null?vpl.cy:80)*INCH;
+    var vc=(vpl.caseIn!=null?vpl.caseIn:3.3)*INCH;
+    var Vw=(typeof VENT_W!=='undefined'?VENT_W:16*INCH), Vh=(typeof VENT_H!=='undefined'?VENT_H:8*INCH);
+    add(posToAxis(wall, vpl.pos, 16), Vw/2+vc, vcy-Vh/2-vc, vcy+Vh/2+vc);
+  });
+  (typeof porchLightsData!=='undefined' && porchLightsData ? porchLightsData : []).forEach(function(pl){
+    if(!pl || pl.wall!==wall || pl.ret) return;
+    var ac=posToAxis(wall, pl.pos||0.5, 10);
+    if(typeof porchCoversAxis==='function' && porchCoversAxis(wall, ac)!==!!inset) return;
+    var cy=(typeof PL_Y_FT!=='undefined'?PL_Y_FT:6)*0.2;
+    add(ac, 6*INCH, cy-8*INCH, cy+8*INCH);
+  });
+  return holes;
+}
+function wallMarkFaces(wall){
+  var f=wallFrame(wall);
+  if(!f) return [];
+  var faces=[{frame:f, inset:false, holes:wallMarkGatherHoles(wall, false)}];
+  if(typeof porchIsPartial==='function' && porchIsPartial() && typeof porchInsetFrame==='function'){
+    var inset=porchInsetFrame();
+    if(inset && inset.porchInset && ((inset.ax==='x' && (wall==='front'||wall==='back')) ||
+                                     (inset.ax==='z' && (wall==='left'||wall==='right')))){
+      /* porchInsetFrame is only the porch's own wall (front or right). */
+      var r=(typeof porchRect==='function') ? porchRect() : null;
+      if(r && r.wall===wall)
+        faces.push({frame:inset, inset:true, holes:wallMarkGatherHoles(wall, true)});
+    }
+  }
+  return faces;
+}
+function wallMarkUnique(vals){
+  var s=vals.slice().sort(function(a,b){ return a-b; }), out=[];
+  for(var i=0;i<s.length;i++){
+    if(!out.length || Math.abs(s[i]-out[out.length-1])>1e-6) out.push(s[i]);
+  }
+  return out;
+}
+function wallMarkGaps(blocked, lo, hi){
+  var iv=blocked.map(function(b){ return [Math.max(lo,b[0]), Math.min(hi,b[1])]; })
+    .filter(function(b){ return b[1]-b[0]>1e-6; })
+    .sort(function(a,b){ return a[0]-b[0]; });
+  var gaps=[], cur=lo;
+  iv.forEach(function(b){
+    if(b[0]>cur+1e-6) gaps.push([cur, b[0]]);
+    if(b[1]>cur) cur=b[1];
+  });
+  if(hi>cur+1e-6) gaps.push([cur, hi]);
+  return gaps;
+}
+function wallMarkScore(rect, prefer){
+  var rw=rect.u1-rect.u0, rh=rect.y1-rect.y0;
+  var maxH=Math.min(rh, rw/WALL_MARK_ASPECT);
+  if(maxH<=0) return -1e9;
+  var size=Math.min(prefer.prefH, maxH);
+  var s=size*1000;
+  if(maxH>=prefer.prefH) s+=80;
+  var cu=(rect.u0+rect.u1)/2, cy=(rect.y0+rect.y1)/2;
+  s-=Math.abs(cu-prefer.ctrU)*18;
+  s-=Math.abs(cy-prefer.idealY)*12;
+  return s;
+}
+/* Largest clear axis-aligned rectangle on a face, with a slight preference
+   for the wall's horizontal centre and a mid-upper height. Pure; used by tests. */
+function largestClearRect(u0, u1, y0, yTopFn, obstacles, prefer){
+  var xs=wallMarkUnique([u0, u1]);
+  (obstacles||[]).forEach(function(o){
+    if(o.u1<=u0 || o.u0>=u1 || o.y1<=y0) return;
+    xs.push(Math.max(u0, Math.min(u1, o.u0)));
+    xs.push(Math.max(u0, Math.min(u1, o.u1)));
+  });
+  xs=wallMarkUnique(xs);
+  var best=null;
+  for(var i=0;i<xs.length;i++){
+    for(var j=i+1;j<xs.length;j++){
+      var L=xs[i], R=xs[j];
+      if(R-L<0.04) continue;
+      var top=(typeof yTopFn==='function') ? yTopFn(L,R) : yTopFn;
+      if(top-y0<0.04) continue;
+      var blocked=[];
+      (obstacles||[]).forEach(function(o){
+        if(o.u1<=L+1e-8 || o.u0>=R-1e-8) return;
+        blocked.push([o.y0, o.y1]);
+      });
+      wallMarkGaps(blocked, y0, top).forEach(function(g){
+        var rect={u0:L, u1:R, y0:g[0], y1:g[1]};
+        var sc=wallMarkScore(rect, prefer);
+        if(!best || sc>best.score) best={u0:L,u1:R,y0:g[0],y1:g[1],score:sc};
+      });
+    }
+  }
+  return best;
+}
+function wallMarkPlaceInRect(rect, prefer){
+  var rw=rect.u1-rect.u0, rh=rect.y1-rect.y0;
+  var h=Math.min(prefer.maxH, prefer.prefH, rh, rw/WALL_MARK_ASPECT);
+  if(h<prefer.minH) h=Math.min(rh, rw/WALL_MARK_ASPECT);  // still place, just smaller
+  if(h<=0.04) return null;
+  var w=h*WALL_MARK_ASPECT;
+  var u=prefer.ctrU;
+  if(u-w/2<rect.u0) u=rect.u0+w/2;
+  if(u+w/2>rect.u1) u=rect.u1-w/2;
+  var y=prefer.idealY;
+  if(y-h/2<rect.y0) y=rect.y0+h/2;
+  if(y+h/2>rect.y1) y=rect.y1-h/2;
+  return {u:u, y:y, w:w, h:h};
+}
+function wallMarkPlacement(wall){
+  var INCH=0.2/12;
+  var faces=wallMarkFaces(wall);
+  var prefH=WALL_MARK_PREF_IN*INCH, minH=WALL_MARK_MIN_IN*INCH, maxH=WALL_MARK_MAX_IN*INCH;
+  var best=null, bestPlace=null, bestFace=null;
+  faces.forEach(function(face){
+    var f=face.frame, pad=WALL_MARK_EDGE_PAD, hpad=WALL_MARK_HOLE_PAD;
+    var obs=(face.holes||[]).map(function(hl){
+      var loc=wallMarkAxisLocal(f, hl.c);
+      return {u0:loc-(hl.half||0)-hpad, u1:loc+(hl.half||0)+hpad,
+              y0:(hl.bot||0)-hpad, y1:(hl.top||0)+hpad};
+    });
+    var prefer={
+      prefH:prefH, minH:minH, maxH:maxH,
+      ctrU:f.len/2,
+      idealY:Math.max(pad+prefH/2, Math.min(f.height-pad-prefH/2, f.height*0.58))
+    };
+    var rect=largestClearRect(pad, f.len-pad, pad, function(L,R){
+      return wallMarkTopY(wall, f, L, R) - pad;
+    }, obs, prefer);
+    if(!rect) return;
+    var place=wallMarkPlaceInRect(rect, prefer);
+    if(!place) return;
+    /* Prefer the inset porch wall whenever it can hold at least a minimum-
+       sized mark — that stepped-in face is the enclosed front, the one you
+       actually look at from the porch. Outer stubs only win if the inset is
+       too cramped (a wide door filling a short porch). */
+    var sc=rect.score + (face.inset ? (place.h>=minH ? 10000 : place.h*40) : 0);
+    if(!best || sc>best){ best=sc; bestPlace=place; bestFace=face; }
+  });
+  if(!bestPlace || !bestFace) return null;
+  var f=bestFace.frame, off=wallMarkStandoff();
+  var ac=(f.ax==='x')
+    ? (f.ctr - f.ux*(f.len/2) + f.ux*bestPlace.u)
+    : (f.ctr - f.uz*(f.len/2) + f.uz*bestPlace.u);
+  var nx=(f.ax==='x') ? 0 : f.nx, nz=(f.ax==='x') ? f.nz : 0;
+  var x, z;
+  if(f.ax==='x'){ x=ac; z=f.fixed + (f.nz||0)*off; }
+  else          { x=f.fixed + (f.nx||0)*off; z=ac; }
+  var rotY=0;
+  if(wall==='back') rotY=Math.PI;
+  else if(wall==='left') rotY=-Math.PI/2;
+  else if(wall==='right') rotY=Math.PI/2;
+  return {wall:wall, x:x, y:bestPlace.y, z:z, w:bestPlace.w, h:bestPlace.h, rotY:rotY,
+          inset:!!bestFace.inset, nx:nx, nz:nz};
+}
+function placeWallWatermarks(){
+  clearWallWatermarks();
+  if(typeof THREE==='undefined' || typeof shedGroup==='undefined' || !shedGroup) return;
+  var tex=ensureWallMarkTex();
+  ['front','back','left','right'].forEach(function(wall){
+    var p=(typeof wallMarkPlacement==='function') ? wallMarkPlacement(wall) : null;
+    if(!p) return;
+    var mat=new THREE.MeshBasicMaterial({
+      map:tex||null, transparent:true, opacity:WALL_MARK_OPACITY,
+      depthWrite:false, fog:false, toneMapped:false, side:THREE.FrontSide
+    });
+    var m=new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), mat);
+    m.position.set(p.x, p.y, p.z);
+    m.rotation.y=p.rotY;
+    m.renderOrder=2;
+    m.castShadow=false; m.receiveShadow=false;
+    m.raycast=function(){};
+    m.userData={wallMark:true, wall:wall, inset:!!p.inset};
+    shedGroup.add(m);
+    wallMarks.push(m);
+  });
+}
+
 function positionGroundLogos(){
   if(!floatLogos || !floatLogos.length) return;
   var w=(typeof W!=='undefined'?W:8)*0.2, l=(typeof L!=='undefined'?L:12)*0.2;
@@ -5092,7 +5336,7 @@ function buildShed(){
         mats.forEach(function(m){
           if(!m) return;
           ['map','bumpMap','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap'].forEach(function(k){
-            if(m[k] && m[k].dispose) _deferDispose.push(m[k]);
+            if(m[k] && m[k].dispose && !m[k].__persist) _deferDispose.push(m[k]);
           });
           _deferDispose.push(m);
         });
@@ -6698,6 +6942,7 @@ function buildShed(){
   buildFoundation();
   buildFloor();
   if(typeof positionGroundLogos==='function') positionGroundLogos();
+  if(typeof placeWallWatermarks==='function') placeWallWatermarks();
   buildWallPickers();
   if(typeof alignAllWoodTrim==='function') alignAllWoodTrim(shedGroup);
 
