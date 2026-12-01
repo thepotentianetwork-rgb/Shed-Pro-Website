@@ -32,6 +32,24 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/(designer-app|designer-boot|designer-upgrade|designer-trust|designer-realism|paint-codes|lead-source)\\.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/designer-upgrade.css",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, stale-while-revalidate=86400"
+        }
+      ]
     }
   ]
 }
