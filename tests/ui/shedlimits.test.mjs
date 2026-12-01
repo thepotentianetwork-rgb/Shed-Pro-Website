@@ -27,9 +27,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const { c } = loadDesigner();
-const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'designer.html'), 'utf8');
+const HTML = DESIGNER_SOURCE;
 
 function markupSliders() {
   const step = HTML.split('data-step="1"')[1].split('</div>\n      </div>')[0];

@@ -16,6 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const { c } = loadDesigner();
 const sinks = { addonList: { innerHTML: '' }, foundationList: { innerHTML: '', querySelector: () => null } };
@@ -123,7 +124,7 @@ test('locked pricing shows no numbers on the tile or the sprinkler row', () => {
 });
 
 test('concrete pad and sprinkler relocation are labelled as estimates', () => {
-  const src = readFileSync(new URL('../../designer.html', import.meta.url), 'utf8');
+  const src = DESIGNER_SOURCE;
   assert.match(src, /SITE_ESTIMATE_NOTE='Estimate\. Final price may vary based on site conditions\.'/);
   assert.match(src, /same size as your shed\. '\+SITE_ESTIMATE_NOTE/);
   assert.match(src, /class="spr-est"[^>]*>'\+SITE_ESTIMATE_NOTE/);

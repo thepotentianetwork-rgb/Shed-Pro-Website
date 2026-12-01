@@ -11,6 +11,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PC_SRC = readFileSync(join(REPO, 'paint-codes.js'), 'utf8');
@@ -216,7 +217,7 @@ test('nothing fetches a paint book until someone searches', () => {
 });
 
 test('brand paint search sits in a bottom color-step section, not in the Siding or Trim sections', () => {
-  const html = readFileSync(join(REPO, 'designer.html'), 'utf8');
+  const html = DESIGNER_SOURCE;
   const step = html.slice(html.indexOf('data-step="4"'), html.indexOf('<!-- STEP 3 · ROOF'));
   const slice = (from, to) => {
     const a = step.indexOf(from); const b = step.indexOf(to, a + 1);
@@ -249,7 +250,7 @@ test('brand paint search sits in a bottom color-step section, not in the Siding 
 });
 
 test('the color step uses the same labels and spacing as the other steps, with no icons or cards', () => {
-  const html = readFileSync(join(REPO, 'designer.html'), 'utf8');
+  const html = DESIGNER_SOURCE;
   const step = html.slice(html.indexOf('data-step="4"'), html.indexOf('<!-- STEP 3 · ROOF'));
   const size = html.slice(html.indexOf('data-step="1"'), html.indexOf('data-step="2"'));
   const roofStep = html.slice(html.indexOf('data-step="3"'), html.indexOf('data-step="5"'));

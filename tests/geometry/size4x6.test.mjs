@@ -19,13 +19,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadDesigner } from '../harness.mjs';
+import { DESIGNER_SOURCE, DESIGNER_HTML } from '../designer-source.mjs';
 
 const { c } = loadDesigner();
 const T = c.THREE;
 c.scene = new T.Scene(); c.shedGroup = new T.Group(); c.scene.add(c.shedGroup);
 const toasts = [];
 c.showToast = (m) => toasts.push(m);
-const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'designer.html'), 'utf8');
+const HTML = DESIGNER_SOURCE;
 
 function base(cfg) {
   Object.assign(c, { STYLE:'gable', W:4, L:6, H:8, PITCH:6, OVTYPE:'all4', OVH:4, PORCH_H:0,
