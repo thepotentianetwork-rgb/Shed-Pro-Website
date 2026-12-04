@@ -1086,6 +1086,30 @@ var WINDOW_CATALOG = [
   {grp:"Black Aluminum", key:"Black Aluminum 12x12", w:12,h:12},
   {grp:"Black Aluminum", key:"Black Aluminum 18x27", w:18,h:27},
   {grp:"Black Aluminum", key:"Black Aluminum 24x36", w:24,h:36},
+  /* GRID WINDOWS (SP-45): their own picker section. Aluminum grid units are
+     stock (no lead-time note). Gridded vinyl is a custom order
+     (leadTime: 'custom-2-3wk', "2-3 week delivery"). Keys are
+     "Colour Material Grid WxH" so a saved design and the worker's
+     SELL.windows agree. Keep this list in sync with worker/pricing.js.
+     No grid versions of the 72x48 slider or the sidelight (those stay
+     no-grid units). */
+  {grp:"Grid Windows", key:"White Aluminum Grid 12x12", label:"White Aluminum 12x12 \u00b7 Grid", w:12,h:12},
+  {grp:"Grid Windows", key:"White Aluminum Grid 18x27", label:"White Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"White Aluminum Grid 24x36", label:"White Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"Brown Aluminum Grid 12x12", label:"Brown Aluminum 12x12 \u00b7 Grid", w:12,h:12},
+  {grp:"Grid Windows", key:"Brown Aluminum Grid 18x27", label:"Brown Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"Brown Aluminum Grid 24x36", label:"Brown Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"Black Aluminum Grid 12x12", label:"Black Aluminum 12x12 \u00b7 Grid", w:12,h:12},
+  {grp:"Grid Windows", key:"Black Aluminum Grid 18x27", label:"Black Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"Black Aluminum Grid 24x36", label:"Black Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"White Vinyl Grid 18x24", label:"White Vinyl 18x24 \u00b7 Grid", w:18,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 24x30", label:"White Vinyl 24x30 \u00b7 Grid", w:24,h:30, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 36x24", label:"White Vinyl 36x24 \u00b7 Grid", w:36,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 36x36", label:"White Vinyl 36x36 \u00b7 Grid", w:36,h:36, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 18x24", label:"Black Vinyl 18x24 \u00b7 Grid", w:18,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 24x36", label:"Black Vinyl 24x36 \u00b7 Grid", w:24,h:36, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 36x24", label:"Black Vinyl 36x24 \u00b7 Grid", w:36,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 36x36", label:"Black Vinyl 36x36 \u00b7 Grid", w:36,h:36, leadTime:"custom-2-3wk"},
   {grp:"Transom", key:"White Transom 3x10", label:"Horizontal Transom 36x10 · White", w:36,h:10},
   {grp:"Transom", key:"White Transom 5x10", label:"Horizontal Transom 60x10 · White", w:60,h:10},
   {grp:"Transom", key:"Brown Transom 3x10", label:"Horizontal Transom 36x10 · Brown", w:36,h:10},
@@ -9965,7 +9989,9 @@ function buildDoor(){
        (Nando, 2 Nov 2026): solid doors (basic, X-trim, fairytale, 6-panel...)
        and roll-ups get nothing and are not charged (worker gridDoorBasis). */
     // Craftsman / cedar transom lites are already divided (<12in): skipped, as in the worker.
-    if(gridsOn() && !isRollup && !isCedar && DOOR!=='craftsman') addGridsToGlass(DG, glassMat, muntinMat);
+    /* Grid muntins on doors used to come from the Grids add-on. That add-on
+       is gone; grid doors (9-lite etc.) are their own door types and are not
+       added here. */
     // ---- place the local door group onto its wall ----
     // The group was built facing +z (front). Rotate to face the wall normal, then
     // position at the door's center along the wall.
@@ -11204,9 +11230,10 @@ function buildWindows(){
       }
       else if(/72x48$/.test(String(wd.type))) grp.add(vbar(fT*0.8, winH, 0, 0));   // XO meeting rail
     }
-    // GRIDS: 12in muntins in the frame colour, aluminum-frame windows only
-    // (vinyl, transom, premium bar, 72x48 and sidelight never get them).
-    if(gridsOn() && winAllowsGrids(wd)) addGridsToGlass(grp, glassMatW, frameMat);
+    // GRIDS: 12in muntins in the frame colour, only on Grid window types
+    // (the old global add-on is gone; vinyl/transom/premium/plain aluminum
+    // stay clear unless the catalog entry itself is a Grid window).
+    if(winIsGridWindow(wd)) addGridsToGlass(grp, glassMatW, frameMat);
     if(EDIT_MODE && selectedKind==='window' && selectedWindow===idx){
       var ring=new THREE.Mesh(
         new THREE.BoxGeometry(winW+0.16, winH+0.16, 0.006),
@@ -12423,16 +12450,33 @@ function winNoGrid(wd){
   var t=String((wd&&wd.type)||'');
   return /Sidelight/.test(t) || /Vinyl 72x48$/.test(t);
 }
-/* Grids (the 12in muntin add-on) only come on aluminum-frame windows.
-   Vinyl, transom, premium bar, and the no-grid units never get them.
-   Switching a window off aluminum just means this returns false — the
-   global ADDONS.grids flag stays, so other aluminum windows and glass
-   doors keep their grids, and an old share code still loads. */
-function winIsAluminum(wd){
-  return /Aluminum/.test(String((wd&&wd.type)||''));
+/* Legacy add-on mapping: only a plain aluminum window becomes its Grid
+   counterpart. Vinyl, transom, premium, 72x48 and sidelight just lose the
+   old add-on (gridded vinyl is a new custom product, not a silent upgrade
+   of a saved vinyl window). */
+function winIsPlainAluminum(wd){
+  return /^(White|Black|Brown)\s+Aluminum\s+\d+\s*x\s*\d+$/.test(String((wd&&wd.type)||''));
 }
-function winAllowsGrids(wd){
-  return winIsAluminum(wd) && !winNoGrid(wd);
+function gridTypeForLegacyAddon(wd){
+  var t=String((wd&&wd.type)||'');
+  if(winIsGridWindow(wd)) return t;
+  if(!winIsPlainAluminum(wd)) return null;
+  var key=t.replace(/^(White|Black|Brown)\s+Aluminum\s+/, '$1 Aluminum Grid ');
+  return catalogEntryByKey(key) ? key : null;
+}
+function migrateLegacyGridAddon(addons, windows){
+  if(!addons || !addons.grids) return;
+  (windows||[]).forEach(function(wd){
+    if(!wd) return;
+    var next=gridTypeForLegacyAddon(wd);
+    if(next){
+      wd.type=next;
+      var e=catalogEntryByKey(next);
+      if(e){ wd.w=e.w; wd.h=e.h; }
+    }
+    if('grids' in wd) delete wd.grids;
+  });
+  addons.grids=false;
 }
 /* Allowed centre positions along the main wall, as [lo,hi] runs of s, for a
    fixture half-width hw: off the corner trim, and on a partial porch off the
@@ -14492,11 +14536,37 @@ function pickPorchStyle(loc, el){
   if(typeof openPorchPage==='function') openPorchPage();
 }
 
+/* Reusable per-item lead-time flags. A catalog entry sets `leadTime` to
+   one of these ids; the short text is for the picker, the quote text is
+   what the quote line / PDF carries. The standard door/window list work
+   will reuse the same table for other non-stock items. Keep in sync with
+   worker/pricing.js LEAD_TIMES. */
+var LEAD_TIMES={
+  'custom-2-3wk':{id:'custom-2-3wk', short:'2-3 week delivery', quote:'Custom order, 2-3 week delivery'}
+};
+function catalogEntryByKey(key){
+  var t=String(key||'');
+  for(var i=0;i<WINDOW_CATALOG.length;i++) if(WINDOW_CATALOG[i].key===t) return WINDOW_CATALOG[i];
+  return null;
+}
+function leadTimeOf(entryOrKey){
+  var e=entryOrKey;
+  if(e && typeof e==='string') e=catalogEntryByKey(e);
+  if(e && e.type && !e.leadTime) e=catalogEntryByKey(e.type);
+  var id=e && e.leadTime;
+  return (id && LEAD_TIMES[id]) || null;
+}
+function winIsGridWindow(wd){
+  var t=String((wd && (wd.type||wd.key))||wd||'');
+  return /\bGrid\b/.test(t);
+}
+
 // ---- WINDOWS tiles (built from the catalog) ----
 // Category tiles for the Windows step. Tapping one slides open a grid of the
 // specific options below it (placeholder images for now).
 var WINDOW_CATS=[
   {cat:'window',  name:'Window'},
+  {cat:'grid',    name:'Grid windows'},
   {cat:'transom', name:'Transom'},
   /* Premium carries the same gold Luxury mark the hip and peak shells do, for
      the same reason: a tier only reads as a tier when it stops shouting in the
@@ -14508,7 +14578,7 @@ var WINDOW_CATS=[
    not one of the named groups, so a new group added to WINDOW_CATALOG shows up
    under its own tab rather than quietly joining the plain windows — which is
    exactly what a `wantTransom` boolean did to Premium the first time. */
-var WIN_CAT_GRP={ transom:'Transom', premium:'Premium' };
+var WIN_CAT_GRP={ transom:'Transom', premium:'Premium', grid:'Grid Windows' };
 /* Which icon a premium catalog entry draws. Keyed off the product in the key
    rather than a field on the catalog entry, because that array is kept
    identical to the server's copy and an icon name is a designer concern. */
@@ -14527,6 +14597,7 @@ function itemIcon(kind){
   var p='';
   switch(kind){
     case 'window':  p='<rect x="11" y="8" width="26" height="32" rx="1"/><line x1="24" y1="8" x2="24" y2="40"/><line x1="11" y1="24" x2="37" y2="24"/>'; break;
+    case 'grid':    p='<rect x="11" y="8" width="26" height="32" rx="1"/><line x1="24" y1="8" x2="24" y2="40"/><line x1="19.5" y1="8" x2="19.5" y2="40"/><line x1="28.5" y1="8" x2="28.5" y2="40"/><line x1="11" y1="18" x2="37" y2="18"/><line x1="11" y1="30" x2="37" y2="30"/>'; break;
     case 'transom': p='<rect x="6" y="18" width="36" height="13" rx="1"/><line x1="18" y1="18" x2="18" y2="31"/><line x1="30" y1="18" x2="30" y2="31"/>'; break;
     // The "vertical" transoms (12x24/12x30/14x36 — tall, narrow, stand on
     // end) were sharing this same wide/short icon with the horizontal 3x10/
@@ -14576,7 +14647,8 @@ function inWH(w, h) { return w + '" W x ' + h + '" H'; }
 function nominal(i) { return Math.floor(i / 12) + '/' + (Math.round(i) % 12); }
 function supplierWindowLabel(type, w, h) {
   const k = String(type || '').trim();
-  const m = /^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)\s+(\d+)\s*x\s*(\d+)$/.exec(k);
+  const isGrid = /\sGrid\s/.test(k);
+  const m = /^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)(?:\s+Grid)?\s+(\d+)\s*x\s*(\d+)$/.exec(k);
   if (m) {
     const color = m[1], mat = m[2];
     let W = Number(w) || 0, H = Number(h) || 0;
@@ -14590,7 +14662,7 @@ function supplierWindowLabel(type, w, h) {
       const op = (W <= 12 && H <= 12) ? 'Fixed' : 'Slider (XO)';
       /* Black vinyl is black exterior / white interior (owner, 20 Oct 2026). */
       const fr = (mat === 'Vinyl' && color === 'Black') ? 'Black ext / White int vinyl' : color + ' ' + mat.toLowerCase();
-      return 'Window ' + inWH(W, H) + ' \u00b7 ' + op + ' \u00b7 ' + fr + ' frame';
+      return 'Window ' + inWH(W, H) + ' \u00b7 ' + op + ' \u00b7 ' + fr + ' frame' + (isGrid ? ' \u00b7 Grid' : '');
     }
     if (mat === 'Transom') return 'Transom Window ' + inWH(W, H) + ' \u00b7 Fixed \u00b7 ' + color + ' frame';
     return mat + ' Window ' + inWH(W, H) + ' \u00b7 ' + color + ' frame';
@@ -14654,7 +14726,7 @@ function buildWindowGrid(){
 function openWindowOptions(cat){
   if(cat==='vent'){ addVent(); renderPlacedWindows(); return; }
   var cat_=WINDOW_CATALOG, prices=(quoteCache.optionPrices && quoteCache.optionPrices.windows) || {};
-  var wantCat = (cat==='premium'||cat==='transom') ? cat : 'window';
+  var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
   // Tapping a tile below SWAPS the selected window in place (see addWindowByKey)
   // whenever a window is selected on the wall this panel is acting on — the exact
   // same condition that decides swap-vs-add there. This panel is the ONLY place
@@ -14666,7 +14738,9 @@ function openWindowOptions(cat){
   var editing = (selectedKind==='window' && selectedWindow>=0 && windowsData[selectedWindow]
                  && windowsData[selectedWindow].wall===ADD_WALL);
   var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-    (editing?'Tap one to swap it, or remove it below.':'Tap one to add it to the active wall.')+
+    (wantCat==='grid'
+      ? 'Aluminum grid windows are standard. Gridded vinyl is a custom order and takes 2-3 weeks to receive.'
+      : (editing?'Tap one to swap it, or remove it below.':'Tap one to add it to the active wall.'))+
     '</div><div class="tgrid">';
   cat_.forEach(function(e){
     if(winCatOf(e)!==wantCat) return;
@@ -14678,10 +14752,13 @@ function openWindowOptions(cat){
     // and one shared "premium" tile would make the two indistinguishable on
     // the only screen where a customer chooses between them.
     var icon=(wantCat==='premium')?premiumIcon(e.key)
-            :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom'):'window';
+            :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom')
+            :(wantCat==='grid'?'grid':'window');
+    var lt=leadTimeOf(e);
+    var prHtml=pr+(lt?('<div style="margin-top:3px;font-size:10px;font-weight:700;color:#f0c36a;line-height:1.25">'+lt.short+'</div>'):'');
     html+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
       '<div class="tile-img">'+itemIcon(icon)+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+(supplierWindowLabel(e.key,e.w,e.h)||e.label||e.key)+'</div><div class="tile-price">'+pr+'</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+(supplierWindowLabel(e.key,e.w,e.h)||e.label||e.key)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
   });
   html+='</div>';
   /* The bi-fold's own controls, shown only when one is actually selected on
@@ -14696,7 +14773,7 @@ function openWindowOptions(cat){
        'border-radius:9px;border:1px solid rgba(255,107,107,.45);background:rgba(255,107,107,.08);'+
        'color:#ff6b6b;font-weight:800;font-size:13px">Remove this window</div></div>';
   }
-  openSubPage(wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':'Windows', html);
+  openSubPage(wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':wantCat==='grid'?'Grid windows':'Windows', html);
 }
 /* THE BI-FOLD'S OWN CONTROLS.
 
@@ -16597,10 +16674,13 @@ function reframeWindowsTo(colorWord){
        exists to prevent. They stock in White and Black in every size, so there
        is no reason not to reframe them with everything else. */
     var isTransom=/Transom/.test(t);
+    var isGrid=winIsGridWindow(wd);
     if(!isTransom && !/(Vinyl|Aluminum)/.test(t)) return;
     var want=t.replace(/^(White|Black|Brown)\s+/, colorWord+' ');
-    // Vinyl is the ask for ordinary windows; a transom stays a transom.
-    if(!isTransom) want=want.replace(/Aluminum/, 'Vinyl');
+    // Vinyl is the ask for ordinary (non-grid) windows; a transom stays a
+    // transom. A Grid window stays in its own family — aluminum grid does
+    // not become custom vinyl grid just because the trim colour changed.
+    if(!isTransom && !isGrid) want=want.replace(/Aluminum/, 'Vinyl');
     // Only retype to something the catalogue actually stocks in this size.
     for(var i=0;i<WINDOW_CATALOG.length;i++){
       if(WINDOW_CATALOG[i].key===want){ wd.type=want; return; }
@@ -16622,6 +16702,11 @@ function reframeWindowsTo(colorWord){
                  // a vertical must not fall back to a horizontal band, or the
                  // sidelight becomes a header and defaultCyFor moves it.
                  ((c.w<c.h) === (wd.w<wd.h));
+        })
+      : isGrid
+      ? WINDOW_CATALOG.filter(function(c){
+          return c.grp==='Grid Windows' && c.key.indexOf(colorWord+' ')===0 &&
+                 (/Aluminum/.test(c.key)===/Aluminum/.test(t));
         })
       : WINDOW_CATALOG.filter(function(c){ return c.grp===colorWord+' Vinyl'; });
     if(!pool.length) return;
@@ -17107,12 +17192,8 @@ var ADDON_ITEMS=[
   {k:'flowerboxes', name:'Flower Boxes', perWindow:true, sec:'openings'},
   {k:'doorAwning',  name:'Door Overhang', price:'price TBD \u00b7 pick which doors on the Doors step', sec:'openings'},
   {k:'shutters',    name:'Shutters',      sec:'openings'},
-  /* Grids (Nando, 2 Nov 2026; windows limited to aluminum frames, Dec 2026):
-     12in muntins on every GLASS door and every ALUMINUM-frame window,
-     +30% of each one's own price (worker gridsSellFor). Vinyl, transom,
-     premium bar, 72x48 and sidelight windows get none. Solid doors and
-     roll-ups get none and are not charged. */
-  {k:'grids',       name:'Grids (12" spacing) \u00b7 Glass Doors & Aluminum Windows', pct:true, sec:'openings'},
+  /* The global Grids add-on was removed (SP-45). Grid muntins are now
+     their own window types under the Grid windows picker. */
   {k:'skylight',    name:'Skylight',      sec:'openings'},
   {k:'ramp',        name:'Metal Ramp',    sec:'access'},
   {k:'stairs',      name:'Stairs',        sec:'access'},
@@ -18988,10 +19069,7 @@ function setWindowType(key){
   if(!e) return;
   var wd=windowsData[selectedWindow];
   wd.type=e.key; wd.w=e.w; wd.h=e.h;
-  /* Grids only belong on aluminum frames. The add-on itself is global, so
-     leaving aluminum just drops any leftover per-window flag; this window
-     will no longer render or (once the worker matches) be charged. */
-  if(!winIsAluminum(wd) && 'grids' in wd) delete wd.grids;
+  if('grids' in wd) delete wd.grids;
   buildShed(); syncEditorPanel();
 }
 // Populate the window type dropdown from the catalog (grouped by material/color).
@@ -19002,9 +19080,11 @@ function populateWindowTypes(){
   var html='', lastGrp='';
   cat.forEach(function(e){
     if(e.grp!==lastGrp){ if(lastGrp) html+='</optgroup>'; html+='<optgroup label="'+e.grp+'">'; lastGrp=e.grp; }
-    var sizeLabel=e.key.replace(e.grp+' ','');
+    var sizeLabel=e.label||e.key.replace(e.grp+' ','');
     var _pw=priceTag(prices[e.key],'');
+    var lt=leadTimeOf(e);
     var pr=_pw?(' — '+_pw):'';
+    if(lt) pr+=' — '+lt.short;
     html+='<option value="'+e.key+'">'+sizeLabel+pr+'</option>';
   });
   if(lastGrp) html+='</optgroup>';
@@ -20313,6 +20393,7 @@ function applyDesignConfig(c){
       ? c.sprinklers.slice(0, 20).map(function(v){ var n=+v; return n>0 ? n : 5; }) : [];
     if(Array.isArray(c.doors))doorsData=c.doors;
     windowsData=Array.isArray(c.windows)?c.windows:[];
+    if(typeof migrateLegacyGridAddon==='function') migrateLegacyGridAddon(ADDONS, windowsData);
     /* DESIGNS SAVED BEFORE addShelf/addVent STAGGERED ANYTHING.
        They can hold several records at one identical coordinate — a real
        customer's saved design has three shelves at {back, 0.5, 48, 16, 10}
@@ -21090,6 +21171,7 @@ function paintRedline(){
   if(rl.windowSell>0){
     (rl.windowSellLines||[]).forEach(function(wl){
       html+=row('&nbsp;+ '+wl.label, '+'+money(wl.price), {color:'#8fe3ff'});
+      if(wl.note) html+=row('&nbsp;&nbsp;'+wl.note, '', {color:'#f0c36a'});
     });
   }
   if(rl.intSell>0){
