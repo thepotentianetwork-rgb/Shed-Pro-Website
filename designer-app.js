@@ -3122,6 +3122,7 @@ function setShedUse(k){
 
   /* Last, because it reframes the windows this preset just placed. */
   if(u.scheme && typeof applyColorScheme==='function') applyColorScheme(u.scheme);
+  if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior({silent:true});
   if(typeof clampPorch==='function') clampPorch();
   renderUseGrid();
   if(typeof applyRecommendations==='function') applyRecommendations();
@@ -4752,7 +4753,10 @@ function setIntFinish(v,el){
   // Drops a loft or shelves that are no longer buildable BEFORE the rebuild, so
   // the model and the quote never show one on a finished shed.
   syncBuildInsUI();
+  if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior();
   renderInteriorColors(); buildShed();
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  if(typeof renderPlacedWindows==='function') renderPlacedWindows();
   var hint=document.getElementById('insideHint');
   if(hint) hint.style.display=(v==='none')?'none':'block';
 }
@@ -14723,6 +14727,24 @@ function supplierDoorLabel(dd) {
 var OPENING_COLOR_FILTER='all';
 var OPENING_COLOR_ORDER=['white','black','brown'];
 var OPENING_COLOR_SWATCH={white:'#f5f5f2',black:'#1f1f1f',brown:'#4A3B2E'};
+/* Material first on the Windows step, then color chips filter within it.
+   'specialty' holds transoms, bar windows (bi-fold / lift-up) and sidelights
+   — they are not the standard aluminum or vinyl shed units. */
+var OPENING_MATERIAL='vinyl';
+function finishedInteriorRequiresVinyl(){
+  return typeof INT_FINISH!=='undefined' && INT_FINISH && INT_FINISH!=='none';
+}
+function windowMaterialOf(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  if(/\bVinyl\b/.test(t)) return 'vinyl';
+  if(/\bAluminum\b/.test(t)) return 'aluminum';
+  return 'specialty';
+}
+function windowMatchesMaterial(e, mat){
+  var m=mat==null?OPENING_MATERIAL:mat;
+  if(!m) return true;
+  return windowMaterialOf(e)===m;
+}
 function openingColorOfWindow(entryOrKey){
   var t=String((entryOrKey&&(entryOrKey.key||entryOrKey.type||entryOrKey.label))||entryOrKey||'');
   var m=/^(White|Black|Brown)\b/i.exec(t);
@@ -14731,6 +14753,7 @@ function openingColorOfWindow(entryOrKey){
 function windowColorOptions(){
   var seen={};
   (WINDOW_CATALOG||[]).forEach(function(e){
+    if(!windowMatchesMaterial(e)) return;
     var c=openingColorOfWindow(e);
     if(c) seen[c]=true;
   });
@@ -14811,19 +14834,117 @@ function paintOpeningColorBar(id, kind){
   var host=document.getElementById(id); if(!host) return;
   host.innerHTML=openingColorBarHTML(kind);
 }
+function refreshOpeningSubPages(){
+  if(typeof _spStack==='undefined' || !_spStack.length) return;
+  var any=false;
+  _spStack.forEach(function(p){
+    if(typeof p.rebuild==='function'){ p.b=p.rebuild(); any=true; }
+  });
+  if(any && typeof _spRender==='function') _spRender(true);
+}
 function setOpeningColorFilter(color){
   var next=String(color||'all').toLowerCase();
   if(next!=='all' && OPENING_COLOR_ORDER.indexOf(next)<0) next='all';
   OPENING_COLOR_FILTER=next;
   if(typeof buildWindowGrid==='function') buildWindowGrid();
   if(typeof buildDoorGrid==='function') buildDoorGrid();
-  if(typeof _spStack!=='undefined' && _spStack.length){
-    var any=false;
-    _spStack.forEach(function(p){
-      if(typeof p.rebuild==='function'){ p.b=p.rebuild(); any=true; }
+  refreshOpeningSubPages();
+}
+function openingMaterialBarHTML(){
+  var locked=finishedInteriorRequiresVinyl();
+  var cur=OPENING_MATERIAL||'vinyl';
+  if(locked && cur==='aluminum') cur='vinyl';
+  var opts=[
+    {k:'aluminum', name:'Aluminum'},
+    {k:'vinyl', name:'Vinyl \u00b7 Double Pane'},
+    {k:'specialty', name:'Specialty'}
+  ];
+  var h='<div class="opening-material-filter" role="radiogroup" aria-label="Window material">';
+  opts.forEach(function(o){
+    if(o.k==='aluminum' && locked) return;
+    var on=o.k===cur?' on':'';
+    h+='<button type="button" class="opening-material-chip'+on+'" role="radio" aria-checked="'+(o.k===cur?'true':'false')+'" data-material="'+o.k+'" onclick="setOpeningMaterial(\''+o.k+'\')">'+o.name+'</button>';
+  });
+  h+='</div>';
+  if(locked) h+='<div class="opening-material-note">Double-pane vinyl is required with a finished interior.</div>';
+  return h;
+}
+function setOpeningMaterial(mat){
+  var next=String(mat||'vinyl').toLowerCase();
+  if(next!=='aluminum' && next!=='vinyl' && next!=='specialty') next='vinyl';
+  if(finishedInteriorRequiresVinyl() && next==='aluminum') next='vinyl';
+  OPENING_MATERIAL=next;
+  var colors=windowColorOptions();
+  if(OPENING_COLOR_FILTER!=='all' && colors.indexOf(OPENING_COLOR_FILTER)<0) OPENING_COLOR_FILTER='all';
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  refreshOpeningSubPages();
+}
+/* Picker operation label only — quote/PDF still use supplierWindowLabel.
+   source 'code' is an explicit SKU or catalog rule; 'inferred' is taken
+   from the Home Depot / TAFCO model the size is priced from, or from the
+   previous generic "Slider (XO)" label where no SKU exists. */
+function windowOperationInfo(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  if(/Bi-Fold/.test(t)) return {op:'Bi-Fold', source:'code'};
+  if(/Lift-Up/.test(t)) return {op:'Lift-Up', source:'code'};
+  if(/Transom/.test(t) || /Sidelight/.test(t)) return {op:'Fixed', source:'code'};
+  if(/72x48/.test(t)) return {op:'Slider', source:'code'};
+  var base=t.replace(' Grid ', ' ');
+  if(/Aluminum 12x12$/.test(base)) return {op:'Fixed', source:'code'};
+  if(base==='White Vinyl 18x24' || base==='White Vinyl 24x30') return {op:'Single Hung', source:'code'};
+  if(base==='White Vinyl 36x36') return {op:'Slider', source:'code'};
+  if(base==='White Vinyl 24x36') return {op:'Single Hung', source:'code'};
+  if(base==='White Vinyl 36x24') return {op:'Single Hung', source:'inferred'};
+  if(base==='Black Vinyl 18x24' || base==='Black Vinyl 24x30' || base==='Black Vinyl 24x36' || base==='Black Vinyl 36x24')
+    return {op:'Single Hung', source:'inferred'};
+  if(base==='Black Vinyl 36x36') return {op:'Slider', source:'inferred'};
+  if(/Aluminum 18x27$/.test(base) || /Aluminum 24x36$/.test(base))
+    return {op:'Slider', source:'inferred'};
+  return {op:'Slider', source:'inferred'};
+}
+function windowOperation(e){ return windowOperationInfo(e).op; }
+function nearestVinylForAluminum(type){
+  var t=String(type||'');
+  if(!/\bAluminum\b/.test(t)) return null;
+  var isGrid=/\bGrid\b/.test(t);
+  var color=/^Black/.test(t)?'Black':'White'; // no brown vinyl
+  var m=/(\d+)\s*x\s*(\d+)/.exec(t);
+  var w=m?+m[1]:0, h=m?+m[2]:0;
+  function pool(col){
+    return (WINDOW_CATALOG||[]).filter(function(e){
+      return e.key.indexOf(col+' Vinyl')===0 && (/\bGrid\b/.test(e.key)===isGrid);
     });
-    if(any && typeof _spRender==='function') _spRender(true);
   }
+  var cands=pool(color);
+  if(!cands.length && color==='Black') cands=pool('White');
+  if(!cands.length) return null;
+  var best=null, bestCost=Infinity;
+  cands.forEach(function(e){
+    var cost=Math.abs(e.w*e.h-w*h)*2+Math.abs(e.w-w)+Math.abs(e.h-h);
+    if(cost<bestCost){ bestCost=cost; best=e; }
+  });
+  return best;
+}
+function migrateAluminumWindowsToVinyl(windows){
+  if(!finishedInteriorRequiresVinyl()) return 0;
+  var n=0;
+  (windows||[]).forEach(function(wd){
+    if(!wd || !/\bAluminum\b/.test(String(wd.type||''))) return;
+    var next=nearestVinylForAluminum(wd.type);
+    if(!next) return;
+    wd.type=next.key; wd.w=next.w; wd.h=next.h;
+    n++;
+  });
+  return n;
+}
+function enforceVinylForFinishedInterior(opts){
+  opts=opts||{};
+  if(!finishedInteriorRequiresVinyl()) return 0;
+  if(OPENING_MATERIAL==='aluminum') OPENING_MATERIAL='vinyl';
+  var n=migrateAluminumWindowsToVinyl(typeof windowsData!=='undefined'?windowsData:[]);
+  if(n && !opts.silent && typeof showToast==='function')
+    showToast('Aluminum windows switched to vinyl \u2014 double-pane vinyl is required with a finished interior.');
+  return n;
 }
 
 
@@ -14848,14 +14969,23 @@ function windowPickerLabel(e){
   var m=/^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)/.exec(t);
   var color=m?m[1]:'';
   var kind=m?m[2]:'';
-  if(/Sidelight/.test(t)) return (showColor&&color?(color+' '):'')+'Sidelight'+(size?(' '+size):'');
-  if(kind==='Bi-Fold Bar') return 'Bi-fold'+(size?(' '+size):'');
-  if(kind==='Lift-Up Bar') return 'Lift-up'+(size?(' '+size):'');
-  if(kind==='Transom') return (showColor&&color?(color+' '):'')+size;
-  if(kind==='Vinyl' || kind==='Aluminum')
-    return (showColor&&color?(color+' '):'')+kind+(size?(' '+size):'');
-  var fallback=String((e&&e.label)||t).replace(/\s*·\s*Grid\s*$/,'').replace(/\bWindows?\b/g,'').trim();
-  return fallback||size||t;
+  var op=windowOperation(e);
+  var name='';
+  if(/Sidelight/.test(t)) name=(showColor&&color?(color+' '):'')+'Sidelight'+(size?(' '+size):'');
+  else if(kind==='Bi-Fold Bar' || kind==='Lift-Up Bar') name=(size?size:'')+(op?(' \u00b7 '+op):'');
+  else if(kind==='Transom') name=(showColor&&color?(color+' '):'')+size;
+  else if(kind==='Vinyl' || kind==='Aluminum'){
+    var showMat=OPENING_MATERIAL!==kind.toLowerCase();
+    var mat=(showMat?kind:'');
+    var head=((showColor&&color)?(color+' '):'')+(mat?(mat+(size?(' '+size):'')):(size||''));
+    name=head.trim();
+  }
+  else {
+    name=String((e&&e.label)||t).replace(/\s*·\s*Grid\s*$/,'').replace(/\bWindows?\b/g,'').trim();
+    name=name||size||t;
+  }
+  if(op && name && name.indexOf(op)<0) name=name+' \u00b7 '+op;
+  return name;
 }
 function windowPickerTags(e){
   var tags=[], t=String((e&&(e.key||e.type))||'');
@@ -14907,13 +15037,15 @@ function doorStylePickerLabel(styleRow, sizeEntry){
 }
 
 function buildWindowGrid(){
+  var mf=document.getElementById('windowMaterialFilter');
+  if(mf) mf.innerHTML=openingMaterialBarHTML();
   paintOpeningColorBar('windowColorFilter','window');
   var host=document.getElementById('windowGrid');
   if(!host) return;
   var html='';
   var shown=0;
   WINDOW_CATS.forEach(function(c){
-    if(c.cat!=='vent' && !(WINDOW_CATALOG||[]).some(function(e){ return winCatOf(e)===c.cat && windowMatchesColorFilter(e); }))
+    if(c.cat!=='vent' && !(WINDOW_CATALOG||[]).some(function(e){ return winCatOf(e)===c.cat && windowMatchesMaterial(e) && windowMatchesColorFilter(e); }))
       return;
     shown++;
     var on = (openWinCat===c.cat)?' on':'';
@@ -14945,16 +15077,16 @@ function windowOptionsHTML(cat){
   var editing = (selectedKind==='window' && selectedWindow>=0 && windowsData[selectedWindow]
                  && windowsData[selectedWindow].wall===ADD_WALL);
   var showVinylNote=wantCat==='grid' && (WINDOW_CATALOG||[]).some(function(e){
-    return winCatOf(e)==='grid' && windowMatchesColorFilter(e) && /Vinyl/.test(e.key) && leadTimeOf(e);
+    return winCatOf(e)==='grid' && windowMatchesMaterial(e) && windowMatchesColorFilter(e) && /Vinyl/.test(e.key) && leadTimeOf(e);
   });
   var intro=showVinylNote?'Vinyl grids take 2-3 weeks.':(editing?'Tap to swap.':'');
-  var out=openingColorBarHTML('window')+
+  var out=openingMaterialBarHTML()+openingColorBarHTML('window')+
     (intro?('<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+intro+'</div>'):'')+
     '<div class="tgrid">';
   var shown=0;
   cat_.forEach(function(e){
     if(winCatOf(e)!==wantCat) return;
-    if(!windowMatchesColorFilter(e)) return;
+    if(!windowMatchesMaterial(e) || !windowMatchesColorFilter(e)) return;
     shown++;
     var pr=priceTag(prices[e.key],'');
     var icon=(wantCat==='premium')?premiumIcon(e.key)
@@ -14966,7 +15098,7 @@ function windowOptionsHTML(cat){
       '<div class="tile-cap"><div class="tile-name">'+windowPickerLabel(e)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
   });
   out+='</div>';
-  if(!shown) out+='<div class="opening-color-empty">No windows in this color.</div>';
+  if(!shown) out+='<div class="opening-color-empty">No windows in this material or color.</div>';
   if(editing && isBarWindow(windowsData[selectedWindow])) out+=barWindowControlsHTML(selectedWindow);
   if(editing){
     out+='<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br)">'+
@@ -20637,6 +20769,7 @@ function applyDesignConfig(c){
     windowsData=Array.isArray(c.windows)?c.windows:[];
     if(typeof normalizeDroppedGridTypes==='function') normalizeDroppedGridTypes(windowsData);
     if(typeof migrateLegacyGridAddon==='function') migrateLegacyGridAddon(ADDONS, windowsData);
+    if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior({silent:true});
     /* DESIGNS SAVED BEFORE addShelf/addVent STAGGERED ANYTHING.
        They can hold several records at one identical coordinate — a real
        customer's saved design has three shelves at {back, 0.5, 48, 16, 10}

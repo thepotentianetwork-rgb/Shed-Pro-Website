@@ -380,6 +380,24 @@ textarea.inp{resize:vertical}
 }
 .opening-color-chip:focus-visible{outline:2px solid #2BB5E8;outline-offset:2px}
 .opening-color-empty{font-size:12px;color:var(--mu);padding:8px 2px 4px}
+.opening-material-filter{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;padding:2px 0 2px}
+.opening-material-chip{
+  flex:1 1 auto;justify-content:center;min-width:0;
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:36px;padding:6px 10px;border-radius:999px;
+  border:1px solid var(--br);background:var(--d3);color:var(--w);
+  font:700 12px/1.15 Barlow,sans-serif;cursor:pointer;text-align:center;
+  -webkit-tap-highlight-color:transparent;
+}
+.opening-material-chip.on{
+  border-color:#2BB5E8;background:rgba(43,181,232,.12);
+  box-shadow:0 0 0 2px rgba(43,181,232,.28);
+}
+.opening-material-chip[disabled],.opening-material-chip.is-off{
+  opacity:.4;cursor:not-allowed;pointer-events:none;
+}
+.opening-material-note{font-size:11px;color:var(--mu);margin:0 0 8px;line-height:1.35}
+
 .tile-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .tile-tag{font-size:10px;font-weight:700;letter-spacing:.03em;color:var(--mu);line-height:1.2}
 .tile-tag-wait{color:#f0c36a}
@@ -1028,6 +1046,7 @@ textarea.inp{resize:vertical}
         <div class="grp">
           <span class="lbl">Tap a wall</span>
           <div id="winActiveWall" style="font-size:12px;font-weight:700;color:var(--blue);margin:4px 0 10px">Active wall: Front</div>
+          <div id="windowMaterialFilter"></div>
           <div id="windowColorFilter"></div>
           <div class="tgrid" id="windowGrid"><!-- category tiles --></div>
           <div id="windowOptions" style="display:none;margin-top:10px"></div>
