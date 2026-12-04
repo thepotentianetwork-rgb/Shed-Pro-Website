@@ -14226,8 +14226,8 @@ var WIZ_STEPS = [
      Siding & color 4); everything else goes by title. */
   {title:"Roof",               sub:"Type, color, pitch, overhang & details."},
   {title:"Siding & color",     sub:"Pick your look early."},
-  {title:"Doors",              sub:"Pick a size, then a style."},
-  {title:"Windows & Vents", skip:true,    sub:"Tap to add, then move or delete."},
+  {title:"Doors",              sub:"Tap to add."},
+  {title:"Windows & Vents", skip:true,    sub:"Tap to add."},
 {title:"Interior", skip:true,           sub:"Finish the inside, add a loft or shelves."},
   /* Electrical before Add-Ons: the package decides whether bulbs and porch
      lights are on the table at all, so choosing extras first meant picking
@@ -14578,8 +14578,8 @@ function winIsGridWindow(wd){
 // Category tiles for the Windows step. Tapping one slides open a grid of the
 // specific options below it (placeholder images for now).
 var WINDOW_CATS=[
-  {cat:'window',  name:'Window'},
-  {cat:'grid',    name:'Grid windows'},
+  {cat:'window',  name:'Standard'},
+  {cat:'grid',    name:'Grid'},
   {cat:'transom', name:'Transom'},
   /* Premium carries the same gold Luxury mark the hip and peak shells do, for
      the same reason: a tier only reads as a tier when it stops shouting in the
@@ -14826,6 +14826,86 @@ function setOpeningColorFilter(color){
   }
 }
 
+
+/* Short names for the Windows / Doors picker tiles only. Quote and PDF
+   lines still use supplierWindowLabel / supplierDoorLabel. Color is omitted
+   when the color filter is already set, and "Window"/"Door" never appear
+   on a tile — the step already says what you are picking. */
+function windowPickerSize(e){
+  var w=Number((e&&e.w)||0), h=Number((e&&e.h)||0);
+  if(w && h) return w+'x'+h;
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  var m=/(\d+)\s*x\s*(\d+)\s*$/.exec(t);
+  if(!m) return '';
+  w=+m[1]; h=+m[2];
+  if(/Transom/.test(t) && h===10 && (w===3||w===5)) w=w*12;
+  return w+'x'+h;
+}
+function windowPickerLabel(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  var size=windowPickerSize(e);
+  var showColor=!OPENING_COLOR_FILTER || OPENING_COLOR_FILTER==='all';
+  var m=/^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)/.exec(t);
+  var color=m?m[1]:'';
+  var kind=m?m[2]:'';
+  if(/Sidelight/.test(t)) return (showColor&&color?(color+' '):'')+'Sidelight'+(size?(' '+size):'');
+  if(kind==='Bi-Fold Bar') return 'Bi-fold'+(size?(' '+size):'');
+  if(kind==='Lift-Up Bar') return 'Lift-up'+(size?(' '+size):'');
+  if(kind==='Transom') return (showColor&&color?(color+' '):'')+size;
+  if(kind==='Vinyl' || kind==='Aluminum')
+    return (showColor&&color?(color+' '):'')+kind+(size?(' '+size):'');
+  var fallback=String((e&&e.label)||t).replace(/\s*·\s*Grid\s*$/,'').replace(/\bWindows?\b/g,'').trim();
+  return fallback||size||t;
+}
+function windowPickerTags(e){
+  var tags=[], t=String((e&&(e.key||e.type))||'');
+  if(/\bGrid\b/.test(t) && winCatOf(e)!=='grid') tags.push('Grid');
+  if(leadTimeOf(e)) tags.push('2-3 wk');
+  return tags;
+}
+function pickerTagsHTML(tags){
+  if(!tags||!tags.length) return '';
+  return '<div class="tile-tags">'+tags.map(function(tg){
+    return '<span class="tile-tag'+(/wk/i.test(tg)?' tile-tag-wait':'')+'">'+tg+'</span>';
+  }).join('')+'</div>';
+}
+function doorSizePickerLabel(c){
+  var n=String((c&&c.name)||'');
+  if(c.section==='single' || c.section==='double'){
+    var m=/^(\d+\'6?"|\d+\')/.exec(n);
+    return m?m[1]:n.replace(/\s*(Single|Double)$/,'');
+  }
+  if(c.cat==='resid') return 'Single';
+  if(c.cat==='residDouble') return 'Double';
+  if(c.cat==='sliding') return 'Sliding glass';
+  if(c.cat==='cedar') return 'Cedar double';
+  if(c.cat==='cedarSingle') return 'Cedar single';
+  if(c.cat==='fairytale') return 'Fairytale';
+  if(c.section==='garage') return 'Roll-up';
+  return n.replace(/\s*Doors?\s*$/i,'');
+}
+function doorStylePickerLabel(styleRow, sizeEntry){
+  var nm=String((styleRow&&styleRow[1])||'');
+  var color=doorStyleColor(styleRow);
+  var showColor=(!OPENING_COLOR_FILTER || OPENING_COLOR_FILTER==='all') && !!color;
+  var colorWord=color?color.charAt(0).toUpperCase()+color.slice(1):'';
+  if(sizeEntry && sizeEntry.section==='garage'){
+    var gm=/^(\d+\')/.exec(nm); return gm?gm[1]:nm.replace(/\s*Roll-Up/i,'').trim();
+  }
+  if(sizeEntry && (sizeEntry.cat==='cedar'||sizeEntry.cat==='cedarSingle')){
+    var cm=/^(\d+\'6?"|\d+\')/.exec(nm); return cm?cm[1]:nm.replace(/\s*Cedar/i,'').trim();
+  }
+  if(/Slider|slideglass/i.test(nm+(styleRow&&styleRow[0])||''))
+    return 'Sliding glass'+(showColor?(' \u00b7 '+colorWord):'');
+  nm=nm.replace(/\s*Doors?\s*$/i,'').replace(/\s*Entry\s*$/i,'').replace(/\s*Vinyl\s*$/i,'');
+  if(color){
+    nm=nm.replace(new RegExp('\\s*[·•,]?\\s*'+colorWord+'\\b','i'),'').replace(/\s*·\s*$/,'').trim();
+  }
+  nm=nm.replace(/\s*Steel\s*[·,]?\s*/i,' ').replace(/\s*·\s*Primed/i,', primed').replace(/\s+/g,' ').replace(/\s*·\s*$/,'').trim();
+  if(showColor) nm=nm?nm+' \u00b7 '+colorWord:colorWord;
+  return nm||String((styleRow&&styleRow[1])||'');
+}
+
 function buildWindowGrid(){
   paintOpeningColorBar('windowColorFilter','window');
   var host=document.getElementById('windowGrid');
@@ -14844,7 +14924,7 @@ function buildWindowGrid(){
     var cap = c.badge
       ? '<div class="tile-price has-badge"><span class="tile-price-badge'+
         (c.badge.tier?' tier-'+c.badge.tier:'')+'">'+c.badge.text+'</span></div>'
-      : '<div class="tile-price">'+(c.sub||'Tap to choose')+'</div>';
+      : (c.sub?('<div class="tile-price">'+c.sub+'</div>'):'');
     html+='<div class="tile'+on+'" onclick="openWindowOptions(\''+c.cat+'\')">'+
       '<div class="tile-img">'+itemIcon(c.cat)+'</div>'+
       '<div class="tile-cap"><div class="tile-name">'+c.name+'</div>'+cap+'</div>'+
@@ -14856,7 +14936,7 @@ function buildWindowGrid(){
 function openWindowOptions(cat){
   if(cat==='vent'){ addVent(); renderPlacedWindows(); return; }
   var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
-  var title=wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':wantCat==='grid'?'Grid windows':'Windows';
+  var title=wantCat==='premium'?'Premium':wantCat==='transom'?'Transom':wantCat==='grid'?'Grid':'Standard';
   openSubPage(title, windowOptionsHTML(cat), function(){ return windowOptionsHTML(cat); });
 }
 function windowOptionsHTML(cat){
@@ -14864,12 +14944,13 @@ function windowOptionsHTML(cat){
   var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
   var editing = (selectedKind==='window' && selectedWindow>=0 && windowsData[selectedWindow]
                  && windowsData[selectedWindow].wall===ADD_WALL);
+  var showVinylNote=wantCat==='grid' && (WINDOW_CATALOG||[]).some(function(e){
+    return winCatOf(e)==='grid' && windowMatchesColorFilter(e) && /Vinyl/.test(e.key) && leadTimeOf(e);
+  });
+  var intro=showVinylNote?'Vinyl grids take 2-3 weeks.':(editing?'Tap to swap.':'');
   var out=openingColorBarHTML('window')+
-    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-    (wantCat==='grid'
-      ? 'Aluminum grid windows are standard. Gridded vinyl is a custom order and takes 2-3 weeks to receive.'
-      : (editing?'Tap one to swap it, or remove it below.':'Tap one to add it to the active wall.'))+
-    '</div><div class="tgrid">';
+    (intro?('<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+intro+'</div>'):'')+
+    '<div class="tgrid">';
   var shown=0;
   cat_.forEach(function(e){
     if(winCatOf(e)!==wantCat) return;
@@ -14879,11 +14960,10 @@ function windowOptionsHTML(cat){
     var icon=(wantCat==='premium')?premiumIcon(e.key)
             :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom')
             :(wantCat==='grid'?'grid':'window');
-    var lt=leadTimeOf(e);
-    var prHtml=pr+(lt?('<div style="margin-top:3px;font-size:10px;font-weight:700;color:#f0c36a;line-height:1.25">'+lt.short+'</div>'):'');
+    var prHtml=(pr||'')+pickerTagsHTML(windowPickerTags(e));
     out+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
       '<div class="tile-img">'+itemIcon(icon)+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+(supplierWindowLabel(e.key,e.w,e.h)||e.label||e.key)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+windowPickerLabel(e)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
   });
   out+='</div>';
   if(!shown) out+='<div class="opening-color-empty">No windows in this color.</div>';
@@ -15295,10 +15375,11 @@ function renderPlacedWindows(){
   windowsData.forEach(function(wd,i){
     var sel=(selectedKind==='window' && selectedWindow===i);
     html+='<div class="placed-row" onclick="editWindowIdx('+i+')" style="cursor:pointer'+(sel?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
-      '<span>'+_sheetEsc(itemSpec('window',wd).text)+' &middot; '+wallLabelFor(wd.wall)+
-      (isBifold(wd) ? (' &middot; '+(wd.open?'open':'closed')+', folds '+((wd.fold==='right')?'right':'left'))
+      '<span>'+_sheetEsc(windowPickerLabel(wd))+
+      ' &middot; '+wallLabelFor(wd.wall)+
+      (isBifold(wd) ? (' &middot; '+(wd.open?'open':'closed'))
        : isLiftUp(wd) ? (' &middot; '+(wd.open?'open':'closed')) : '')+
-      ' <span style="color:var(--blue);font-size:10px;font-weight:700;margin-left:4px">EDIT</span></span>'+
+      '</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'window\','+i+')">&times;</span></div>';
   });
   ventsData.forEach(function(vd,i){
@@ -15308,8 +15389,8 @@ function renderPlacedWindows(){
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'vent\','+i+')">&times;</span></div>';
   });
   host.innerHTML = html
-    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap a window to change its type &mdash; or tap it in the 3D view to select, drag, or swap it.</div>'+html
-    : '<div class="wstep-sub">Nothing added yet \u2014 tap an option above.</div>';
+    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html
+    : '<div class="wstep-sub">None yet.</div>';
 }
 /* THE SHELF LIST. Windows and doors have had one of these since they were
    built; shelves never did. That is the whole reason a customer ended up with
@@ -15466,7 +15547,7 @@ function doorUpcharge(style, w){
   var v = dp && dp[style+'@'+w];
   return v!=null ? v : 0;
 }
-var DOOR_SECTIONS=[['single','Single Doors'],['double','Double Doors'],['residential','Residential Doors'],['garage','Roll-Up Garage Doors'],['custom','Custom Doors']];
+var DOOR_SECTIONS=[['single','Single'],['double','Double'],['residential','Residential'],['garage','Roll-Up'],['custom','Custom']];
 var openDoorCat=null;
 
 // Rich door-style icons matching the reference (single vs double aware).
@@ -15673,7 +15754,7 @@ function doorSectionTilesHTML(){
     shown++;
     html+='<div class="tile" onclick="openDoorSection(\''+sec[0]+'\')">'+
       '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div><div class="tile-price">Tap to choose</div></div>'+
+      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div></div>'+
       '<div class="tile-check">&#10003;</div></div>';
   });
   html+='</div>';
@@ -15695,9 +15776,8 @@ function doorSectionPage(sec){
   var items=[]; DOOR_SIZES.forEach(function(c,i){ if(c.section===sec && doorSizeMatchesColor(c)) items.push({c:c,i:i}); });
   var secName=''; DOOR_SECTIONS.forEach(function(s){ if(s[0]===sec) secName=s[1]; });
   var html=openingColorBarHTML('door')+
-    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Pick a size.</div>'+
     (items.some(function(it){ return it.c.styles.some(function(row){ return porchPickBlocked(row[0], row[3]||it.c.w); }); })
-      ? '<div class="porch-door-hint" style="font-size:12px;color:var(--mu);margin:-6px 0 12px">Your '+PORCH_LEN+' ft porch fits a single door \u2014 lengthen the porch for a double.</div>' : '')+
+      ? '<div class="porch-door-hint" style="font-size:12px;color:var(--mu);margin:0 0 12px">This porch fits a single only \u2014 add length for a double.</div>' : '')+
     '<div class="tgrid">';
   items.forEach(function(it){
     var c=it.c, i=it.i;
@@ -15708,12 +15788,12 @@ function doorSectionPage(sec){
     if(off){
       html+='<div class="tile porch-off" aria-disabled="true" title="'+porchTooShortHint()+'" style="opacity:.42;cursor:not-allowed" onclick="showToast(porchTooShortHint())">'+
         '<div class="tile-img">'+ic+'</div>'+
-        '<div class="tile-cap"><div class="tile-name">'+c.name+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for the '+PORCH_LEN+' ft porch</div></div></div>';
+        '<div class="tile-cap"><div class="tile-name">'+doorSizePickerLabel(c)+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for this porch</div></div></div>';
       return;
     }
     html+='<div class="tile" onclick="openDoorOptions('+i+')">'+
       '<div class="tile-img">'+ic+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+c.name+'</div><div class="tile-price">Tap to choose</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+doorSizePickerLabel(c)+'</div></div></div>';
   });
   html+='</div>';
   if(!items.length) html+='<div class="opening-color-empty">No doors in this color.</div>';
@@ -15721,9 +15801,7 @@ function doorSectionPage(sec){
 }
 function doorOptionsHTML(i){
   var c=DOOR_SIZES[i];
-  var h=openingColorBarHTML('door')+
-    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Tap a style to add it to the active wall. Watch it appear in the 3D view.</div>'+
-    '<div class="tgrid">';
+  var h=openingColorBarHTML('door')+'<div class="tgrid">';
   var shown=0;
   c.styles.forEach(function(s){
     if(!doorStyleOffersColor(s, OPENING_COLOR_FILTER, c)) return;
@@ -15735,13 +15813,12 @@ function doorOptionsHTML(i){
     if(porchPickBlocked(style, sw)){
       h+='<div class="tile porch-off" aria-disabled="true" title="'+porchTooShortHint()+'" style="opacity:.42;cursor:not-allowed" onclick="showToast(porchTooShortHint())">'+
         '<div class="tile-img">'+doorStyleIcon(style, c.kind)+'</div>'+
-        '<div class="tile-cap"><div class="tile-name">'+nm+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for the '+PORCH_LEN+' ft porch</div></div></div>';
+        '<div class="tile-cap"><div class="tile-name">'+doorStylePickerLabel(s,c)+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for this porch</div></div></div>';
       return;
     }
-    var supD=supplierDoorLabel({style:style,w:sw,h:hh}), supSz=supD&&/\d+" W x [\d.]+" H \([^)]*\)/.exec(supD);
     h+='<div class="tile" onclick="addDoorByStyle(\''+style+'\','+sw+','+hh+')">'+
       '<div class="tile-img">'+doorStyleIcon(style, c.kind)+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+nm+(supSz?'<div style="font-size:10px;font-weight:600;opacity:.8">'+supSz[0]+'</div>':'')+'</div><div class="tile-price">'+pr+'</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+doorStylePickerLabel(s,c)+'</div><div class="tile-price">'+pr+'</div></div></div>';
   });
   h+='</div>';
   if(!shown) h+='<div class="opening-color-empty">No doors in this color.</div>';
@@ -15768,11 +15845,10 @@ function startAnotherDoor(){
   function anotherDoorHTML(){
     return openingColorBarHTML('door')+
       '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-      'Adding a SECOND door to the <b style="color:var(--w)">'+(WIZ_ADDWALL_DOOR||'front')+
-      '</b> wall. It gets placed clear of what\'s already there \u2014 drag it to move it.'+
+      'Adding a second one to the '+(WIZ_ADDWALL_DOOR||'front')+' wall.'+
       '</div>'+doorSectionTilesHTML();
   }
-  openSubPage('Add another door', anotherDoorHTML(), anotherDoorHTML);
+  openSubPage('Add another', anotherDoorHTML(), anotherDoorHTML);
 }
 function addDoorByStyle(style, w, h){
   var _wall=WIZ_ADDWALL_DOOR||'front', _single=doorPickForWall(_wall, style, w, h);
@@ -16023,15 +16099,16 @@ function doorEditHTML(i){
     h+='<div class="tile'+(on?' on':'')+'" onclick="openDoorSection(\''+sec[0]+'\')">'+
        '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
        '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div>'+
-       '<div class="tile-price">'+(on?'Current':'Tap to switch')+'</div></div>'+
+       (on?'<div class="tile-price">Current</div>':'')+
+       '</div>'+
        '<div class="tile-check">&#10003;</div></div>';
   });
   h+='</div>';
 
   // ---- styles available at the current size ----
-  h+='<span class="lbl">'+c.name+' styles</span><div class="tgrid">';
+  h+='<span class="lbl">Style</span><div class="tgrid">';
   c.styles.forEach(function(st){
-    var style=st[0], nm=st[1], hh=st[2], sw=st[3]||c.w;
+    var style=st[0], nm=doorStylePickerLabel(st,c), hh=st[2], sw=st[3]||c.w;
     var up=doorUpcharge(style, sw);
     var pr = PRICE_LOCKED ? '' : (up>0 ? ('+'+priceTag(up)) : 'Included');
     var on=(dd.style===style);
@@ -16074,6 +16151,32 @@ function removeSelectedDoor(){
   if(selectedDoor<0||!doorsData[selectedDoor]) return;
   deleteItem('door', selectedDoor);
 }
+
+function doorPlacedShort(dd){
+  var st=String((dd&&dd.style)||'basic');
+  var w=Number(dd&&dd.w)||0;
+  var sz=st==='rollup'?(w<=76?"6'":w<=90?"7'":"8'")
+        :w<=38?"3'":w<=46?"3'6\"":w<=64?"5'":w<=76?"6'":"7'";
+  var names={basic:'Standard',craftsman:'Craftsman',xtrim:'X-Trim',arch:'Arch',panel4:'4-Panel',
+             res6:'6-Panel',reshalf:'Half lite',resfull:'Full lite',
+             res6B:'6-Panel',reshalfB:'Half lite',resfullB:'Full lite',
+             resDouble:'6-Panel',resDoubleFull:'Full lite',resDoubleFullB:'Full lite',
+             slideglass:'Sliding glass',slideglassB:'Sliding glass',
+             rollup:'Roll-up',cedar:'Cedar',cedarSingle:'Cedar',fairytale:'Fairytale'};
+  var name=names[st]||st;
+  var color='';
+  if(/B$/.test(st) && st!=='basic') color='Black';
+  else if(/^(res(6|half|full)|resDouble(Full)?|slideglass)$/.test(st)) color='White';
+  else if(typeof doorColorSet==='function' && doorColorSet(dd)){
+    var set=doorColorSet(dd), k=doorColorKey(dd);
+    if(k && k!==set.dflt){
+      var o=set.opts.filter(function(x){ return x.k===k; })[0];
+      color=(o&&o.name)||k;
+    }
+  }
+  if(st==='rollup') return sz+' '+name+(color?(' \u00b7 '+color):'');
+  return sz+' '+name+(color?(' \u00b7 '+color):'');
+}
 function renderPlacedDoors(){
   var host=document.getElementById('placedDoors'); if(!host) return;
   var names=DOOR_STYLE_NAMES;
@@ -16097,18 +16200,18 @@ function renderPlacedDoors(){
                                   : (dd.w<=38?"3'":(dd.w<=64?"5'":"6'"));
     var sel=(selectedKind==='door' && selectedDoor===i);
     html+='<div class="placed-row" onclick="editDoorIdx('+i+')" style="cursor:pointer'+(sel?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
-      '<span>'+_sheetEsc(itemSpec('door',dd).text)+' &middot; '+wallLabelFor(dd.wall)+
-      (dd.awning?' <span style="color:var(--blue);font-size:10px">&middot; overhang</span>':'')+
-      ' <span style="color:var(--blue);font-size:10px;font-weight:700;margin-left:4px">EDIT</span></span>'+
+      '<span>'+_sheetEsc(doorPlacedShort(dd))+' &middot; '+wallLabelFor(dd.wall)+
+      (dd.awning?' &middot; overhang':'')+
+      '</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'door\','+i+')">&times;</span></div>';
   });
   var addBtn='<div onclick="startAnotherDoor()" style="cursor:pointer;text-align:center;'+
     'margin-top:8px;padding:11px;border-radius:9px;border:1px dashed rgba(43,181,232,.55);'+
     'background:rgba(43,181,232,.08);color:var(--blue);font-weight:800;font-size:12.5px">'+
-    '+ Add another door</div>';
+    '+ Add another</div>';
   host.innerHTML = html
-    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap a door below to change its style or size &mdash; or tap it in the 3D view.</div>'+html+addBtn
-    : '<div class="wstep-sub">No doors yet \u2014 tap one above to add it.</div>';
+    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html+addBtn
+    : '<div class="wstep-sub">None yet.</div>';
 }
 // Tap a placed-door row -> select it and open its options page, same as tapping
 // the door in the 3D view. This is how someone changes the DEFAULT front door

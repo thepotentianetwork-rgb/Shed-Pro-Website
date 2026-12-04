@@ -43,8 +43,9 @@ test('a window color filter hides other colors across every section, and does no
   assert.equal(c.windowsData[0].type, 'Black Vinyl 24x36', 'already-placed window is unchanged');
 
   const gridHtml = c.windowOptionsHTML('grid');
-  assert.match(gridHtml, /Brown Aluminum/);
-  assert.doesNotMatch(gridHtml, /White Aluminum|Black Aluminum|Vinyl/);
+  const names = [...gridHtml.matchAll(/tile-name">([^<]+)/g)].map((m) => m[1]);
+  assert.ok(names.length > 0);
+  assert.ok(names.every((n) => /^Aluminum \d+x\d+$/.test(n)), String(names));
   assert.match(gridHtml, /data-color="brown"[^>]*aria-checked="true"|opening-color-chip on"[^>]*data-color="brown"/);
   c.setOpeningColorFilter('all');
 });
@@ -84,4 +85,25 @@ test('door chips follow catalog colors; shop-built stay visible, color-locked st
 
   c.setOpeningColorFilter('all');
   assert.equal(c.OPENING_COLOR_FILTER, 'all');
+});
+
+test("picker tiles use a short plain name, with no Window or Door word", () => {
+  c.setOpeningColorFilter('all');
+  assert.equal(c.windowPickerLabel({ key:'Black Vinyl Grid 24x36', w:24, h:36 }), 'Black Vinyl 24x36');
+  assert.equal(c.windowPickerTags({ key:'Black Vinyl Grid 24x36', w:24, h:36, leadTime:'custom-2-3wk', grp:'Grid Windows' }).join(','), '2-3 wk');
+  c.setOpeningColorFilter('black');
+  assert.equal(c.windowPickerLabel({ key:'Black Vinyl Grid 24x36', w:24, h:36 }), 'Vinyl 24x36');
+  assert.equal(c.windowPickerLabel({ key:'Black Aluminum 24x36', w:24, h:36 }), 'Aluminum 24x36');
+  assert.equal(c.windowPickerLabel({ key:'Black Bi-Fold Bar 72x42', w:72, h:42 }), 'Bi-fold 72x42');
+  assert.doesNotMatch(c.windowPickerLabel({ key:'White Aluminum 24x36', w:24, h:36 }), /Window/i);
+  const resid = c.DOOR_SIZES.find(d => d.cat === 'resid');
+  const whiteRes = resid.styles.find(row => row[0] === 'res6');
+  assert.equal(c.doorStylePickerLabel(whiteRes, resid), '6-Panel');
+  assert.doesNotMatch(c.doorStylePickerLabel(whiteRes, resid), /Door/i);
+  assert.equal(c.doorSizePickerLabel(c.DOOR_SIZES.find(d => d.cat === '3single')), "3'");
+  assert.equal(c.doorSizePickerLabel(c.DOOR_SIZES.find(d => d.cat === 'sliding')), 'Sliding glass');
+  // Quote-line wording is unchanged.
+  assert.match(c.supplierWindowLabel('Black Vinyl Grid 24x36', 24, 36), /Window /);
+  c.setOpeningColorFilter('all');
+  assert.match(c.doorStylePickerLabel(whiteRes, resid), /White/);
 });
