@@ -59,7 +59,9 @@ test("helpers and catalog: grid types, lead times, no grids add-on", () => {
   assert.equal(c.winCatOf({ grp:"Grid Windows", key:"White Aluminum Grid 24x36" }), "grid");
   const alum = (c.WINDOW_CATALOG || []).filter(e => e.grp === "Grid Windows" && /Aluminum/.test(e.key));
   const vinyl = (c.WINDOW_CATALOG || []).filter(e => e.grp === "Grid Windows" && /Vinyl/.test(e.key));
-  assert.equal(alum.length, 9, "one grid entry per aluminum color/size");
+  assert.equal(alum.length, 6, "one grid entry per aluminum color/size that can take 12in spacing (no 12x12)");
+  assert.ok(!alum.some(e => /12x12/.test(e.key)), "12x12 aluminum has no Grid type");
+  assert.ok(c.catalogEntryByKey("White Aluminum 12x12"), "plain 12x12 aluminum stays");
   assert.equal(vinyl.length, 8, "one grid entry per standard vinyl size (no 72x48)");
   alum.forEach(e => assert.equal(e.leadTime, undefined, e.key + " is stock, no lead-time note"));
   vinyl.forEach(e => {
@@ -119,4 +121,31 @@ test("starters and the showcase default still have no grids", () => {
       assert.equal(c.winIsGridWindow(w), false, s.k + " does not ship a grid window");
     });
   });
+});
+
+test("an old addons.grids design keeps a 12x12 aluminum window plain, with no muntins", () => {
+  const cfg = {
+    style:"gable", w:12, l:16, h:8,
+    doors:[{ wall:"front", pos:0.5, style:"basic", w:60, h:76 }],
+    windows:[
+      { wall:"left",  pos:0.5, w:12, h:12, cy:58, type:"White Aluminum 12x12" },
+      { wall:"right", pos:0.5, w:24, h:36, cy:58, type:"White Aluminum 24x36" }
+    ],
+    addons:{ grids:true }
+  };
+  c.applyDesignConfig(cfg);
+  c.__stubLights(); c.shedGroup.clear(); c.buildShed(); c.shedGroup.updateMatrixWorld(true);
+  assert.equal(c.windowsData[0].type, "White Aluminum 12x12", "12x12 stays plain");
+  assert.equal(c.windowsData[1].type, "White Aluminum Grid 24x36");
+  assert.equal(gridsOnWindow(0), 0, "12x12 has no muntins");
+  assert.ok(gridsOnWindow(1) > 0);
+});
+
+test("a preview-era Aluminum Grid 12x12 folds back to the plain 12x12", () => {
+  c.applyDesignConfig({
+    style:"gable", w:12, l:16, h:8,
+    windows:[{ wall:"left", pos:0.5, w:12, h:12, cy:58, type:"Black Aluminum Grid 12x12" }],
+    addons:{ grids:false }
+  });
+  assert.equal(c.windowsData[0].type, "Black Aluminum 12x12");
 });

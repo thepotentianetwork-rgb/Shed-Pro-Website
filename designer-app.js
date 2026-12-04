@@ -1091,15 +1091,13 @@ var WINDOW_CATALOG = [
      (leadTime: 'custom-2-3wk', "2-3 week delivery"). Keys are
      "Colour Material Grid WxH" so a saved design and the worker's
      SELL.windows agree. Keep this list in sync with worker/pricing.js.
-     No grid versions of the 72x48 slider or the sidelight (those stay
-     no-grid units). */
-  {grp:"Grid Windows", key:"White Aluminum Grid 12x12", label:"White Aluminum 12x12 \u00b7 Grid", w:12,h:12},
+     No grid versions of the 72x48 slider, the sidelight, or the 12x12
+     aluminum (standard grid spacing is 12in, so a 12x12 pane gets no
+     muntins). Plain 12x12 aluminum stays in the regular Window list. */
   {grp:"Grid Windows", key:"White Aluminum Grid 18x27", label:"White Aluminum 18x27 \u00b7 Grid", w:18,h:27},
   {grp:"Grid Windows", key:"White Aluminum Grid 24x36", label:"White Aluminum 24x36 \u00b7 Grid", w:24,h:36},
-  {grp:"Grid Windows", key:"Brown Aluminum Grid 12x12", label:"Brown Aluminum 12x12 \u00b7 Grid", w:12,h:12},
   {grp:"Grid Windows", key:"Brown Aluminum Grid 18x27", label:"Brown Aluminum 18x27 \u00b7 Grid", w:18,h:27},
   {grp:"Grid Windows", key:"Brown Aluminum Grid 24x36", label:"Brown Aluminum 24x36 \u00b7 Grid", w:24,h:36},
-  {grp:"Grid Windows", key:"Black Aluminum Grid 12x12", label:"Black Aluminum 12x12 \u00b7 Grid", w:12,h:12},
   {grp:"Grid Windows", key:"Black Aluminum Grid 18x27", label:"Black Aluminum 18x27 \u00b7 Grid", w:18,h:27},
   {grp:"Grid Windows", key:"Black Aluminum Grid 24x36", label:"Black Aluminum 24x36 \u00b7 Grid", w:24,h:36},
   {grp:"Grid Windows", key:"White Vinyl Grid 18x24", label:"White Vinyl 18x24 \u00b7 Grid", w:18,h:24, leadTime:"custom-2-3wk"},
@@ -12462,9 +12460,24 @@ function gridTypeForLegacyAddon(wd){
   if(winIsGridWindow(wd)) return t;
   if(!winIsPlainAluminum(wd)) return null;
   var key=t.replace(/^(White|Black|Brown)\s+Aluminum\s+/, '$1 Aluminum Grid ');
+  /* 12x12 has no Grid catalog entry (12in spacing does not fit), so this
+     returns null and the plain 12x12 is kept, with no uplift. */
   return catalogEntryByKey(key) ? key : null;
 }
+/* A preview-era "Aluminum Grid 12x12" is not a real product anymore. Fold
+   it back to the plain 12x12 so a saved design still loads and prices. */
+function normalizeDroppedGridTypes(windows){
+  (windows||[]).forEach(function(wd){
+    var t=String((wd&&wd.type)||'');
+    var m=/^(White|Black|Brown)\s+Aluminum Grid 12x12$/.exec(t);
+    if(!m) return;
+    wd.type=m[1]+' Aluminum 12x12';
+    wd.w=12; wd.h=12;
+    if('grids' in wd) delete wd.grids;
+  });
+}
 function migrateLegacyGridAddon(addons, windows){
+  normalizeDroppedGridTypes(windows);
   if(!addons || !addons.grids) return;
   (windows||[]).forEach(function(wd){
     if(!wd) return;
@@ -20393,6 +20406,7 @@ function applyDesignConfig(c){
       ? c.sprinklers.slice(0, 20).map(function(v){ var n=+v; return n>0 ? n : 5; }) : [];
     if(Array.isArray(c.doors))doorsData=c.doors;
     windowsData=Array.isArray(c.windows)?c.windows:[];
+    if(typeof normalizeDroppedGridTypes==='function') normalizeDroppedGridTypes(windowsData);
     if(typeof migrateLegacyGridAddon==='function') migrateLegacyGridAddon(ADDONS, windowsData);
     /* DESIGNS SAVED BEFORE addShelf/addVent STAGGERED ANYTHING.
        They can hold several records at one identical coordinate — a real
