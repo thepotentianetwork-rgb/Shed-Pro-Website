@@ -358,19 +358,19 @@ textarea.inp{resize:vertical}
    the tile grid down. The filter only hides tiles; it does not change
    anything already placed. */
 .opening-color-filter{
-  display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;
-  scrollbar-width:none;margin:8px 0 12px;padding:2px 2px 6px;
+  display:flex;flex-wrap:wrap;gap:6px;
+  margin:8px 0 10px;padding:2px 0 4px;
 }
-.opening-color-filter::-webkit-scrollbar{display:none}
 .opening-color-chip{
-  flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;
-  min-height:40px;padding:8px 14px;border-radius:999px;
+  flex:1 1 calc(25% - 6px);justify-content:center;
+  display:inline-flex;align-items:center;gap:6px;
+  min-width:64px;min-height:36px;padding:6px 8px;border-radius:999px;
   border:1px solid var(--br);background:var(--d3);color:var(--w);
-  font:700 13px/1 Barlow,sans-serif;cursor:pointer;
+  font:700 12px/1 Barlow,sans-serif;cursor:pointer;
   -webkit-tap-highlight-color:transparent;
 }
 .opening-color-chip .swatch{
-  width:16px;height:16px;border-radius:50%;
+  width:14px;height:14px;border-radius:50%;
   border:1px solid rgba(255,255,255,.28);flex-shrink:0;
 }
 .opening-color-chip[data-color="black"] .swatch{border-color:rgba(255,255,255,.45)}
