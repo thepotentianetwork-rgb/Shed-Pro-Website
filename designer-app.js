@@ -14715,11 +14715,127 @@ function supplierDoorLabel(dd) {
   return null;
 }
 
+
+/* Color filter at the top of the Windows and Doors steps. Chips are All
+   plus each frame/door color in the catalog. It only hides tiles; it does
+   not change anything already placed. The last pick is remembered for the
+   rest of this session, and both steps share it. */
+var OPENING_COLOR_FILTER='all';
+var OPENING_COLOR_ORDER=['white','black','brown'];
+var OPENING_COLOR_SWATCH={white:'#f5f5f2',black:'#1f1f1f',brown:'#4A3B2E'};
+function openingColorOfWindow(entryOrKey){
+  var t=String((entryOrKey&&(entryOrKey.key||entryOrKey.type||entryOrKey.label))||entryOrKey||'');
+  var m=/^(White|Black|Brown)\b/i.exec(t);
+  return m ? m[1].toLowerCase() : null;
+}
+function windowColorOptions(){
+  var seen={};
+  (WINDOW_CATALOG||[]).forEach(function(e){
+    var c=openingColorOfWindow(e);
+    if(c) seen[c]=true;
+  });
+  return OPENING_COLOR_ORDER.filter(function(c){ return seen[c]; });
+}
+function windowMatchesColorFilter(e, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return openingColorOfWindow(e)===col;
+}
+function doorStyleColor(styleRow){
+  var label=String((styleRow&&styleRow[1])||'');
+  var m=/\b(White|Black|Brown)\b/i.exec(label);
+  return m ? m[1].toLowerCase() : null;
+}
+function doorStyleOffersColor(styleRow, color, sizeEntry){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  var fixed=doorStyleColor(styleRow);
+  if(fixed) return fixed===col;
+  var style=styleRow&&styleRow[0];
+  var st=(typeof DOOR_COLOR_SETS!=='undefined' && DOOR_COLOR_SETS[style])||null;
+  if(st){
+    for(var i=0;i<st.opts.length;i++) if(String(st.opts[i].k).toLowerCase()===col) return true;
+    return false;
+  }
+  var kind=sizeEntry&&sizeEntry.kind;
+  if(kind==='cedar' || /cedar/i.test(String(style||'')) || /cedar/i.test(String((styleRow&&styleRow[1])||'')))
+    return false;
+  /* Shop-built singles and doubles have no catalog color — they take the
+     shed's door paint — so the filter does not hide them. */
+  return true;
+}
+function doorSizeMatchesColor(sizeEntry, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return (sizeEntry.styles||[]).some(function(s){ return doorStyleOffersColor(s, col, sizeEntry); });
+}
+function doorSectionMatchesColor(sec, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return (DOOR_SIZES||[]).some(function(c){ return c.section===sec && doorSizeMatchesColor(c, col); });
+}
+function doorColorOptions(){
+  var seen={};
+  (DOOR_SIZES||[]).forEach(function(sz){
+    (sz.styles||[]).forEach(function(row){
+      var c=doorStyleColor(row);
+      if(c) seen[c]=true;
+      var st=(typeof DOOR_COLOR_SETS!=='undefined' && DOOR_COLOR_SETS[row[0]])||null;
+      if(st) st.opts.forEach(function(o){ if(o&&o.k) seen[String(o.k).toLowerCase()]=true; });
+    });
+  });
+  return OPENING_COLOR_ORDER.filter(function(c){ return seen[c]; });
+}
+function openingColorOptions(kind){
+  return kind==='door' ? doorColorOptions() : windowColorOptions();
+}
+function openingColorBarHTML(kind){
+  var colors=openingColorOptions(kind);
+  var cur=OPENING_COLOR_FILTER||'all';
+  if(cur!=='all' && colors.indexOf(cur)<0) cur='all';
+  var chips=[{k:'all',name:'All'}].concat(colors.map(function(c){
+    return {k:c, name:c.charAt(0).toUpperCase()+c.slice(1)};
+  }));
+  var h='<div class="opening-color-filter" role="radiogroup" aria-label="Filter by color">';
+  chips.forEach(function(ch){
+    var on=ch.k===cur?' on':'';
+    var sw=(ch.k!=='all' && OPENING_COLOR_SWATCH[ch.k])
+      ? '<span class="swatch" style="background:'+OPENING_COLOR_SWATCH[ch.k]+'"></span>'
+      : '';
+    h+='<button type="button" class="opening-color-chip'+on+'" role="radio" aria-checked="'+(ch.k===cur?'true':'false')+'" data-color="'+ch.k+'" onclick="setOpeningColorFilter(\''+ch.k+'\')">'+sw+ch.name+'</button>';
+  });
+  h+='</div>';
+  return h;
+}
+function paintOpeningColorBar(id, kind){
+  var host=document.getElementById(id); if(!host) return;
+  host.innerHTML=openingColorBarHTML(kind);
+}
+function setOpeningColorFilter(color){
+  var next=String(color||'all').toLowerCase();
+  if(next!=='all' && OPENING_COLOR_ORDER.indexOf(next)<0) next='all';
+  OPENING_COLOR_FILTER=next;
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  if(typeof buildDoorGrid==='function') buildDoorGrid();
+  if(typeof _spStack!=='undefined' && _spStack.length){
+    var any=false;
+    _spStack.forEach(function(p){
+      if(typeof p.rebuild==='function'){ p.b=p.rebuild(); any=true; }
+    });
+    if(any && typeof _spRender==='function') _spRender(true);
+  }
+}
+
 function buildWindowGrid(){
+  paintOpeningColorBar('windowColorFilter','window');
   var host=document.getElementById('windowGrid');
   if(!host) return;
   var html='';
+  var shown=0;
   WINDOW_CATS.forEach(function(c){
+    if(c.cat!=='vent' && !(WINDOW_CATALOG||[]).some(function(e){ return winCatOf(e)===c.cat && windowMatchesColorFilter(e); }))
+      return;
+    shown++;
     var on = (openWinCat===c.cat)?' on':'';
     /* The badge REPLACES "Tap to choose" in the price slot rather than sitting
        beside it, the same swap applyRecommendations makes on the style grid —
@@ -14734,59 +14850,51 @@ function buildWindowGrid(){
       '<div class="tile-cap"><div class="tile-name">'+c.name+'</div>'+cap+'</div>'+
       '<div class="tile-check">&#10003;</div></div>';
   });
+  if(!shown) html+='<div class="opening-color-empty">No windows in this color.</div>';
   host.innerHTML=html;
 }
 function openWindowOptions(cat){
   if(cat==='vent'){ addVent(); renderPlacedWindows(); return; }
+  var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
+  var title=wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':wantCat==='grid'?'Grid windows':'Windows';
+  openSubPage(title, windowOptionsHTML(cat), function(){ return windowOptionsHTML(cat); });
+}
+function windowOptionsHTML(cat){
   var cat_=WINDOW_CATALOG, prices=(quoteCache.optionPrices && quoteCache.optionPrices.windows) || {};
   var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
-  // Tapping a tile below SWAPS the selected window in place (see addWindowByKey)
-  // whenever a window is selected on the wall this panel is acting on — the exact
-  // same condition that decides swap-vs-add there. This panel is the ONLY place
-  // a window (transom included) can be reached after tapping it in the 3D view —
-  // clicking a window there opens straight to this grid with nothing behind it
-  // (the placed-items list with its own delete "x" is a separate panel, hidden
-  // underneath this one) — so with no remove option here, a selected window
-  // (transom or not) could be swapped or backed out of, but never deleted.
   var editing = (selectedKind==='window' && selectedWindow>=0 && windowsData[selectedWindow]
                  && windowsData[selectedWindow].wall===ADD_WALL);
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
+  var out=openingColorBarHTML('window')+
+    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
     (wantCat==='grid'
       ? 'Aluminum grid windows are standard. Gridded vinyl is a custom order and takes 2-3 weeks to receive.'
       : (editing?'Tap one to swap it, or remove it below.':'Tap one to add it to the active wall.'))+
     '</div><div class="tgrid">';
+  var shown=0;
   cat_.forEach(function(e){
     if(winCatOf(e)!==wantCat) return;
+    if(!windowMatchesColorFilter(e)) return;
+    shown++;
     var pr=priceTag(prices[e.key],'');
-    // Pick the icon by the entry's OWN actual shape (w<h stands on end),
-    // not by which category tab it's under — that's what had every transom
-    // showing the wide/short icon even when it was really the tall/narrow one.
-    // Each premium product gets its own icon: they are different mechanisms,
-    // and one shared "premium" tile would make the two indistinguishable on
-    // the only screen where a customer chooses between them.
     var icon=(wantCat==='premium')?premiumIcon(e.key)
             :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom')
             :(wantCat==='grid'?'grid':'window');
     var lt=leadTimeOf(e);
     var prHtml=pr+(lt?('<div style="margin-top:3px;font-size:10px;font-weight:700;color:#f0c36a;line-height:1.25">'+lt.short+'</div>'):'');
-    html+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
+    out+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
       '<div class="tile-img">'+itemIcon(icon)+'</div>'+
       '<div class="tile-cap"><div class="tile-name">'+(supplierWindowLabel(e.key,e.w,e.h)||e.label||e.key)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
   });
-  html+='</div>';
-  /* The bi-fold's own controls, shown only when one is actually selected on
-     this wall. They live here rather than in the editor panel because this is
-     the page a tap on the window in the 3D view opens — the editor panel is
-     behind it, and a customer who has just opened their new window has no way
-     to know there is a second surface with the fold direction on it. */
-  if(editing && isBarWindow(windowsData[selectedWindow])) html+=barWindowControlsHTML(selectedWindow);
+  out+='</div>';
+  if(!shown) out+='<div class="opening-color-empty">No windows in this color.</div>';
+  if(editing && isBarWindow(windowsData[selectedWindow])) out+=barWindowControlsHTML(selectedWindow);
   if(editing){
-    html+='<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br)">'+
+    out+='<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br)">'+
        '<div onclick="removeSelectedWindow()" style="cursor:pointer;text-align:center;padding:13px;'+
        'border-radius:9px;border:1px solid rgba(255,107,107,.45);background:rgba(255,107,107,.08);'+
        'color:#ff6b6b;font-weight:800;font-size:13px">Remove this window</div></div>';
   }
-  openSubPage(wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':wantCat==='grid'?'Grid windows':'Windows', html);
+  return out;
 }
 /* THE BI-FOLD'S OWN CONTROLS.
 
@@ -15552,27 +15660,43 @@ function _doorSectionIcon(sec){
 }
 // LEVEL 1 — five category tiles on the step itself.
 function buildDoorGrid(){
+  paintOpeningColorBar('doorColorFilter','door');
   var host=document.getElementById('doorGrid'); if(!host) return;
   host.style.display='block';
+  host.innerHTML=doorSectionTilesHTML();
+}
+function doorSectionTilesHTML(){
   var html='<div class="tgrid">';
+  var shown=0;
   DOOR_SECTIONS.forEach(function(sec){
+    if(!doorSectionMatchesColor(sec[0])) return;
+    shown++;
     html+='<div class="tile" onclick="openDoorSection(\''+sec[0]+'\')">'+
       '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
       '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div><div class="tile-price">Tap to choose</div></div>'+
       '<div class="tile-check">&#10003;</div></div>';
   });
   html+='</div>';
-  host.innerHTML=html;
+  if(!shown) html+='<div class="opening-color-empty">No doors in this color.</div>';
+  return html;
 }
 // LEVEL 2 — sizes within the category, on a sub-page. Categories with a single
 // entry (residential, garage) skip straight to their options.
 function openDoorSection(sec){
-  var items=[]; DOOR_SIZES.forEach(function(c,i){ if(c.section===sec) items.push({c:c,i:i}); });
-  if(!items.length) return;
-  if(items.length===1){ openDoorOptions(items[0].i); return; }
+  var page=doorSectionPage(sec);
+  if(!page.items.length){
+    openSubPage(page.title, page.html, function(){ return doorSectionPage(sec).html; });
+    return;
+  }
+  if(page.items.length===1){ openDoorOptions(page.items[0].i); return; }
+  openSubPage(page.title, page.html, function(){ return doorSectionPage(sec).html; });
+}
+function doorSectionPage(sec){
+  var items=[]; DOOR_SIZES.forEach(function(c,i){ if(c.section===sec && doorSizeMatchesColor(c)) items.push({c:c,i:i}); });
   var secName=''; DOOR_SECTIONS.forEach(function(s){ if(s[0]===sec) secName=s[1]; });
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Pick a size.</div>'+
-    (items.some(function(it){ return it.c.styles.some(function(s){ return porchPickBlocked(s[0], s[3]||it.c.w); }); })
+  var html=openingColorBarHTML('door')+
+    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Pick a size.</div>'+
+    (items.some(function(it){ return it.c.styles.some(function(row){ return porchPickBlocked(row[0], row[3]||it.c.w); }); })
       ? '<div class="porch-door-hint" style="font-size:12px;color:var(--mu);margin:-6px 0 12px">Your '+PORCH_LEN+' ft porch fits a single door \u2014 lengthen the porch for a double.</div>' : '')+
     '<div class="tgrid">';
   items.forEach(function(it){
@@ -15580,7 +15704,7 @@ function openDoorSection(sec){
     var ic=(c.kind==='cedar')?doorStyleIcon(c.styles[0][0],'cedar')
           :(c.kind==='fairytale')?doorStyleIcon('fairytale','single')
           :doorStyleIcon('basic', c.kind);
-    var off=c.styles.every(function(s){ return porchPickBlocked(s[0], s[3]||c.w); });
+    var off=c.styles.every(function(row){ return porchPickBlocked(row[0], row[3]||c.w); });
     if(off){
       html+='<div class="tile porch-off" aria-disabled="true" title="'+porchTooShortHint()+'" style="opacity:.42;cursor:not-allowed" onclick="showToast(porchTooShortHint())">'+
         '<div class="tile-img">'+ic+'</div>'+
@@ -15592,13 +15716,18 @@ function openDoorSection(sec){
       '<div class="tile-cap"><div class="tile-name">'+c.name+'</div><div class="tile-price">Tap to choose</div></div></div>';
   });
   html+='</div>';
-  openSubPage(secName, html);
+  if(!items.length) html+='<div class="opening-color-empty">No doors in this color.</div>';
+  return {title:secName, html:html, items:items};
 }
 function doorOptionsHTML(i){
   var c=DOOR_SIZES[i];
-  var h='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Tap a style to add it to the active wall. Watch it appear in the 3D view.</div>'+
+  var h=openingColorBarHTML('door')+
+    '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Tap a style to add it to the active wall. Watch it appear in the 3D view.</div>'+
     '<div class="tgrid">';
+  var shown=0;
   c.styles.forEach(function(s){
+    if(!doorStyleOffersColor(s, OPENING_COLOR_FILTER, c)) return;
+    shown++;
     var style=s[0], nm=s[1], hh=s[2], sw=s[3]||c.w;
     var up=doorUpcharge(style, sw);
     var pr = PRICE_LOCKED ? '' : (up>0 ? ('+'+priceTag(up)) : 'Included');
@@ -15615,12 +15744,13 @@ function doorOptionsHTML(i){
       '<div class="tile-cap"><div class="tile-name">'+nm+(supSz?'<div style="font-size:10px;font-weight:600;opacity:.8">'+supSz[0]+'</div>':'')+'</div><div class="tile-price">'+pr+'</div></div></div>';
   });
   h+='</div>';
+  if(!shown) h+='<div class="opening-color-empty">No doors in this color.</div>';
   return h;
 }
 function openDoorOptions(i){
   // Drill-in sub-page, same pattern as the concrete stain colors and windows.
   openDoorCat=i;
-  openSubPage(DOOR_SIZES[i].name, doorOptionsHTML(i));
+  openSubPage(DOOR_SIZES[i].name, doorOptionsHTML(i), function(){ return doorOptionsHTML(i); });
   var host=document.getElementById('doorOptions'); if(host){ host.style.display='none'; host.innerHTML=''; }
 }
 /* ADD_ANOTHER_DOOR — explicit intent to place a SECOND door on a wall.
@@ -15634,20 +15764,15 @@ function startAnotherDoor(){
   ADD_ANOTHER_DOOR=true;
   selectedKind=null; selectedDoor=-1;      // clear the edit target, or it swaps
   buildShed(); renderPlacedDoors();
-  // Open the same five category tiles the step itself shows, on a sub-page.
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-    'Adding a SECOND door to the <b style="color:var(--w)">'+(WIZ_ADDWALL_DOOR||'front')+
-    '</b> wall. It gets placed clear of what\'s already there \u2014 drag it to move it.'+
-    '</div><div class="tgrid">';
-  DOOR_SECTIONS.forEach(function(sec){
-    html+='<div class="tile" onclick="openDoorSection(\''+sec[0]+'\')">'+
-      '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div>'+
-      '<div class="tile-price">Tap to choose</div></div>'+
-      '<div class="tile-check">&#10003;</div></div>';
-  });
-  html+='</div>';
-  openSubPage('Add another door', html);
+  // Open the same category tiles the step itself shows, on a sub-page.
+  function anotherDoorHTML(){
+    return openingColorBarHTML('door')+
+      '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
+      'Adding a SECOND door to the <b style="color:var(--w)">'+(WIZ_ADDWALL_DOOR||'front')+
+      '</b> wall. It gets placed clear of what\'s already there \u2014 drag it to move it.'+
+      '</div>'+doorSectionTilesHTML();
+  }
+  openSubPage('Add another door', anotherDoorHTML(), anotherDoorHTML);
 }
 function addDoorByStyle(style, w, h){
   var _wall=WIZ_ADDWALL_DOOR||'front', _single=doorPickForWall(_wall, style, w, h);
@@ -17003,10 +17128,11 @@ function _spRender(keepScroll){
   var keep = keepScroll ? b.scrollTop : 0;
   t.textContent=top.t; b.innerHTML=top.b; sp.style.display='flex'; b.scrollTop=keep;
 }
-function openSubPage(title, bodyHTML){
+function openSubPage(title, bodyHTML, rebuild){
   // Pages STACK: categories -> sizes -> styles. The back arrow pops one level;
   // single-level pages (stain colors, windows) behave exactly as before.
-  _spStack.push({t:title, b:bodyHTML});
+  // rebuild (optional) re-renders this page in place, used by the color filter.
+  _spStack.push({t:title, b:bodyHTML, rebuild:rebuild});
   _spRender();
 }
 function subPageBack(){

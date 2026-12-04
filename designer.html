@@ -352,6 +352,34 @@ textarea.inp{resize:vertical}
 .qsec-lbl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin:20px 0 10px;display:flex;align-items:center;gap:8px}
 .qsec-lbl::after{content:'';flex:1;height:1px;background:var(--br)}
 .qerr-box{display:none;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);border-radius:9px;padding:11px 13px;color:#ff8080;font-size:12px;font-weight:600;margin:10px 0}
+
+/* Color filter chips at the top of the Windows and Doors steps. One
+   scrollable row so four chips stay tappable on a phone without wrapping
+   the tile grid down. The filter only hides tiles; it does not change
+   anything already placed. */
+.opening-color-filter{
+  display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;margin:8px 0 12px;padding:2px 2px 6px;
+}
+.opening-color-filter::-webkit-scrollbar{display:none}
+.opening-color-chip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;
+  min-height:40px;padding:8px 14px;border-radius:999px;
+  border:1px solid var(--br);background:var(--d3);color:var(--w);
+  font:700 13px/1 Barlow,sans-serif;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.opening-color-chip .swatch{
+  width:16px;height:16px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.28);flex-shrink:0;
+}
+.opening-color-chip[data-color="black"] .swatch{border-color:rgba(255,255,255,.45)}
+.opening-color-chip.on{
+  border-color:#2BB5E8;background:rgba(43,181,232,.12);
+  box-shadow:0 0 0 2px rgba(43,181,232,.28);
+}
+.opening-color-chip:focus-visible{outline:2px solid #2BB5E8;outline-offset:2px}
+.opening-color-empty{font-size:12px;color:var(--mu);padding:8px 2px 4px}
 /* Colour schemes. Two columns rather than a scroll strip: eight is few enough
    to show at once, and a row that scrolls hides the options nobody knows to
    look for — which is the whole reason this exists. */
@@ -984,6 +1012,7 @@ textarea.inp{resize:vertical}
         <div class="grp">
           <span class="lbl">Tap a wall in the view to pick it</span>
           <div id="doorActiveWall" style="font-size:12px;font-weight:700;color:var(--blue);margin:4px 0 10px">Active wall: Front</div>
+          <div id="doorColorFilter"></div>
           <span class="lbl">Tap a door type</span>
           <div id="doorGrid"><!-- sections + tiles --></div>
           <div id="doorOptions" style="display:none;margin-top:10px"></div>
@@ -996,6 +1025,7 @@ textarea.inp{resize:vertical}
         <div class="grp">
           <span class="lbl">Tap a wall in the view to pick it</span>
           <div id="winActiveWall" style="font-size:12px;font-weight:700;color:var(--blue);margin:4px 0 10px">Active wall: Front</div>
+          <div id="windowColorFilter"></div>
           <span class="lbl">Tap a type</span>
           <div class="tgrid" id="windowGrid"><!-- category tiles --></div>
           <div id="windowOptions" style="display:none;margin-top:10px"></div>
