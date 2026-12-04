@@ -146,8 +146,8 @@ DU.specRows = function(){
   var spec=function(kind){ return function(x){ var sp=(typeof S.itemSpec==='function') ? S.itemSpec(kind, x) : null; return sp ? sp.text : null; }; };
   var hasSpec=(typeof S.itemSpec==='function');
   rows.push(['Doors', (S.doorsData||[]).length ? countBy(S.doorsData, hasSpec ? spec('door') : doorName).join(', ') : 'None', 'Doors']);
-  rows.push(['Windows', (S.windowsData||[]).length ? countBy(S.windowsData, hasSpec ? spec('window') : function(w){ return w.type||(w.w+'×'+w.h); }).join(', ') : 'None', 'Windows & Vents']);
-  if((S.ventsData||[]).length && hasSpec) rows.push(['Vents', countBy(S.ventsData, spec('vent')).join(', '), 'Windows & Vents']);
+  rows.push(['Windows', (S.windowsData||[]).length ? countBy(S.windowsData, hasSpec ? spec('window') : function(w){ return w.type||(w.w+'×'+w.h); }).join(', ') : 'None', 'Windows']);
+  if((S.ventsData||[]).length && hasSpec) rows.push(['Vents', countBy(S.ventsData, spec('vent')).join(', '), 'Add-Ons']);
   var inside=[];
   if(S.INT_FINISH && S.INT_FINISH!=='none') inside.push(cap(S.INT_FINISH)+' interior'+(S.INT_FINISH==='painted' && S.ipn ? ' ('+S.ipn+')' : ''));
   if(S.LOFT && S.LOFT!=='none') inside.push('Loft');

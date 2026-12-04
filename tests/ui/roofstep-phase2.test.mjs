@@ -31,7 +31,7 @@ function panelIndex(marker) {          // data-step of the panel whose markup ho
 test('step order: Roof comes right after Foundation, before Siding & color', () => {
   const c = setup(), t = titles(c);
   assert.deepEqual(t, ['Start your design', 'Pick your size', 'Foundation', 'Roof', 'Siding & color',
-    'Doors', 'Windows & Vents', 'Interior', 'Electrical', 'Add-Ons', 'Review & quote']);
+    'Doors', 'Windows', 'Interior', 'Electrical', 'Add-Ons', 'Review & quote']);
 });
 
 test('each panel carries the data-step of its title, so the right page shows on every step', () => {

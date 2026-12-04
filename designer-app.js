@@ -2720,8 +2720,8 @@ function applyStarterConfig(u){
     var cfg=JSON.parse(JSON.stringify(u.cfg));
     var c=Object.assign(base, cfg);
     c.use=u.k;
-    // Starters keep exactly the add-ons/vents/soffit they always had: the
-    // showcase's shutters, boxes and gable vents are not part of their recipe.
+    // Starters keep exactly the add-ons/soffit they always had: the
+    // showcase's shutters and boxes are not part of their recipe.
     c.addons=Object.assign({}, JSON.parse(JSON.stringify(STOCK_CONFIG.addons||{})), LEGACY_ADDONS, cfg.addons||{});
     if(!cfg.soffit) c.soffit=LEGACY_SOFFIT;
     c.doors=cfg.doors||[];
@@ -2731,7 +2731,11 @@ function applyStarterConfig(u){
       return o;
     });
     c.porchLights=cfg.porchLights||[];
-    if(!cfg.vents) c.vents=[];
+    /* Vents come INCLUDED on every standard build (Nando, 4 Dec 2026): a
+       starter without its own vent list keeps the stock build's two gable
+       vents (front + back, auto-centred). They used to be stripped to none.
+       Each is still its own removable item; Add-Ons > Vents adds them back. */
+    if(!cfg.vents) c.vents=JSON.parse(JSON.stringify((STOCK_CONFIG&&STOCK_CONFIG.vents)||[]));
     if(!cfg.shelves) c.shelves=base.shelves||[];
     applyDesignConfig(c);
     sn=starterColorName(c.sidingColor, typeof WALL_COLORS!=='undefined'?WALL_COLORS:[], sn);
@@ -14231,7 +14235,7 @@ var WIZ_STEPS = [
   {title:"Roof",               sub:"Type, color, pitch, overhang & details."},
   {title:"Siding & color",     sub:"Pick your look early."},
   {title:"Doors",              sub:"Tap to add."},
-  {title:"Windows & Vents", skip:true,    sub:"Tap to add."},
+  {title:"Windows", skip:true,    sub:"Tap to add."},
 {title:"Interior", skip:true,           sub:"Finish the inside, add a loft or shelves."},
   /* Electrical before Add-Ons: the package decides whether bulbs and porch
      lights are on the table at all, so choosing extras first meant picking
@@ -14351,7 +14355,8 @@ function wizRender(){
   next.textContent = (wizStep===WIZ_STEPS.length-1) ? 'Request Free Quote' : 'Next \u2192';
   // per-step entry actions — edit/drag on for windows, doors, and upgrades
   // (shelves & vents live on the upgrades step and need to be draggable).
-  ensureEditMode(wizIs('Windows & Vents') || wizIs('Doors') || wizIs('Interior') || wizIs('Electrical'));
+  ensureEditMode(wizIs('Windows') || wizIs('Doors') ||
+    (wizIs('Add-Ons') && typeof ventsData!=='undefined' && ventsData.length>0) || wizIs('Interior') || wizIs('Electrical'));
   // Fade the walls only when working INSIDE — shelves & loft (upgrades step).
   // Windows/doors sit in the wall and are viewed from outside, so no x-ray there.
   var wantXray = wizIs('Interior') || (wizIs('Foundation') && typeof FOUNDATION!=='undefined' && (FOUNDATION==='pad' || FOUNDATION==='existing') && FOUNDATION_FINISH==='coated');
@@ -14436,7 +14441,7 @@ function wallPickVents(){
   var wall=WALL_PICK_FOR;
   hideWallPick();
   if(wall && typeof ADD_WALL!=='undefined'){ ADD_WALL=wall; WIZ_ADDWALL_DOOR=wall; }
-  if(typeof wizGoTo==='function') wizGoTo('Windows & Vents');
+  if(typeof wizGoTo==='function') wizGoTo('Add-Ons');
   var found=-1;
   if(typeof ventsData!=='undefined' && ventsData)
     for(var i=0;i<ventsData.length;i++) if(ventsData[i] && ventsData[i].wall===wall){ found=i; break; }
@@ -14468,8 +14473,8 @@ function wizGoTo(title){
    step instead of doing nothing. */
 var ITEM_STEP = {
   door:   'Doors',
-  window: 'Windows & Vents',
-  vent:   'Windows & Vents',
+  window: 'Windows',
+  vent:   'Add-Ons',
   shelf:  'Interior',
   plight: 'Electrical'
 };
@@ -14588,8 +14593,11 @@ var WINDOW_CATS=[
   /* Premium carries the same gold Luxury mark the hip and peak shells do, for
      the same reason: a tier only reads as a tier when it stops shouting in the
      house orange that "Popular" uses. */
-  {cat:'premium', name:'Premium'},
-  {cat:'vent',    name:'Vent',    sub:'16x8'}
+  {cat:'premium', name:'Premium'}
+  /* Vents moved out of the Windows step to the Add-Ons step (Nando, 4 Dec
+     2026: "I don't like that vents is mixed in with the window options").
+     See renderVentAddons. Placement, 3D, pricing and saved designs are
+     unchanged — only where the button and the placed list live. */
 ];
 /* Which catalog group a window category shows. 'window' is everything that is
    not one of the named groups, so a new group added to WINDOW_CATALOG shows up
@@ -15514,15 +15522,26 @@ function renderPlacedWindows(){
       '</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'window\','+i+')">&times;</span></div>';
   });
-  ventsData.forEach(function(vd,i){
+  host.innerHTML = html
+    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html
+    : '<div class="wstep-sub">None yet.</div>';
+  renderVentAddons();   // every vent add/move/delete path already calls this
+}
+/* VENTS on the Add-Ons step: an "Add a vent" button plus the placed list.
+   Same addVent/openItemSheet/deleteItem the Windows step used to call. */
+function renderVentAddons(){
+  var host=document.getElementById('addonVents'); if(!host) return;
+  var html='<div class="addon-sec">Vents</div>'+
+    '<div onclick="addVent()" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;background:var(--d3);border:1px solid var(--br);margin-bottom:6px">'+
+    '<div><div style="font-size:12px;font-weight:700;color:var(--w)">Gable Vent</div><div style="font-size:11px;color:var(--mu)">16x8 &middot; tap to add</div></div>'+
+    '<div style="font-size:18px;font-weight:800;color:#2BB5E8;line-height:1">+</div></div>';
+  (ventsData||[]).forEach(function(vd,i){
     var selV=(selectedKind==='vent' && selectedVent===i);
     html+='<div class="placed-row" onclick="openItemSheet(\'vent\','+i+')" style="cursor:pointer'+(selV?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
       '<span>'+_sheetEsc(itemSpec('vent',vd).text)+' &middot; '+wallLabelFor(vd.wall)+'</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'vent\','+i+')">&times;</span></div>';
   });
-  host.innerHTML = html
-    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html
-    : '<div class="wstep-sub">None yet.</div>';
+  host.innerHTML=html;
 }
 /* THE SHELF LIST. Windows and doors have had one of these since they were
    built; shelves never did. That is the whole reason a customer ended up with
@@ -17682,6 +17701,7 @@ function addonPriceText(it){
 }
 function renderAddons(){
   if(typeof syncRidgeVentUI==='function') try{ syncRidgeVentUI(); }catch(e){}
+  renderVentAddons();
   var host=document.getElementById('addonList'); if(!host) return;
   var html=selectedAddonsHTML();
   // (Cupola moved to the Roof step — it's roof hardware, not a general add-on.)
