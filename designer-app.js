@@ -11204,8 +11204,9 @@ function buildWindows(){
       }
       else if(/72x48$/.test(String(wd.type))) grp.add(vbar(fT*0.8, winH, 0, 0));   // XO meeting rail
     }
-    // GRIDS: 12in muntins in the frame colour on every pane (not the no-grid 72x48 / sidelight units).
-    if(gridsOn() && !winNoGrid(wd)) addGridsToGlass(grp, glassMatW, frameMat);
+    // GRIDS: 12in muntins in the frame colour, aluminum-frame windows only
+    // (vinyl, transom, premium bar, 72x48 and sidelight never get them).
+    if(gridsOn() && winAllowsGrids(wd)) addGridsToGlass(grp, glassMatW, frameMat);
     if(EDIT_MODE && selectedKind==='window' && selectedWindow===idx){
       var ring=new THREE.Mesh(
         new THREE.BoxGeometry(winW+0.16, winH+0.16, 0.006),
@@ -12416,10 +12417,22 @@ function winRetS(q, wd){
   if(hi<lo) return q.d/2;
   return Math.max(lo, Math.min(hi, s));
 }
-/* Is this one of the new no-grid units (72x48 XO slider, 24x80 sidelight)? */
+/* Is this one of the new no-grid units (72x48 XO slider, 24x80 sidelight)?
+   Used for the sash/meeting-rail layout, not for the Grids add-on. */
 function winNoGrid(wd){
   var t=String((wd&&wd.type)||'');
   return /Sidelight/.test(t) || /Vinyl 72x48$/.test(t);
+}
+/* Grids (the 12in muntin add-on) only come on aluminum-frame windows.
+   Vinyl, transom, premium bar, and the no-grid units never get them.
+   Switching a window off aluminum just means this returns false — the
+   global ADDONS.grids flag stays, so other aluminum windows and glass
+   doors keep their grids, and an old share code still loads. */
+function winIsAluminum(wd){
+  return /Aluminum/.test(String((wd&&wd.type)||''));
+}
+function winAllowsGrids(wd){
+  return winIsAluminum(wd) && !winNoGrid(wd);
 }
 /* Allowed centre positions along the main wall, as [lo,hi] runs of s, for a
    fixture half-width hw: off the corner trim, and on a partial porch off the
@@ -17094,10 +17107,12 @@ var ADDON_ITEMS=[
   {k:'flowerboxes', name:'Flower Boxes', perWindow:true, sec:'openings'},
   {k:'doorAwning',  name:'Door Overhang', price:'price TBD \u00b7 pick which doors on the Doors step', sec:'openings'},
   {k:'shutters',    name:'Shutters',      sec:'openings'},
-  /* Grids (Nando, 2 Nov 2026): 12in muntins on every GLASS door and window,
-     +30% of each one's own price (worker gridsSellFor). Solid doors and
+  /* Grids (Nando, 2 Nov 2026; windows limited to aluminum frames, Dec 2026):
+     12in muntins on every GLASS door and every ALUMINUM-frame window,
+     +30% of each one's own price (worker gridsSellFor). Vinyl, transom,
+     premium bar, 72x48 and sidelight windows get none. Solid doors and
      roll-ups get none and are not charged. */
-  {k:'grids',       name:'Grids (12" spacing) \u00b7 Glass Doors & Windows', pct:true, sec:'openings'},
+  {k:'grids',       name:'Grids (12" spacing) \u00b7 Glass Doors & Aluminum Windows', pct:true, sec:'openings'},
   {k:'skylight',    name:'Skylight',      sec:'openings'},
   {k:'ramp',        name:'Metal Ramp',    sec:'access'},
   {k:'stairs',      name:'Stairs',        sec:'access'},
@@ -18973,6 +18988,10 @@ function setWindowType(key){
   if(!e) return;
   var wd=windowsData[selectedWindow];
   wd.type=e.key; wd.w=e.w; wd.h=e.h;
+  /* Grids only belong on aluminum frames. The add-on itself is global, so
+     leaving aluminum just drops any leftover per-window flag; this window
+     will no longer render or (once the worker matches) be charged. */
+  if(!winIsAluminum(wd) && 'grids' in wd) delete wd.grids;
   buildShed(); syncEditorPanel();
 }
 // Populate the window type dropdown from the catalog (grouped by material/color).
