@@ -1086,6 +1086,28 @@ var WINDOW_CATALOG = [
   {grp:"Black Aluminum", key:"Black Aluminum 12x12", w:12,h:12},
   {grp:"Black Aluminum", key:"Black Aluminum 18x27", w:18,h:27},
   {grp:"Black Aluminum", key:"Black Aluminum 24x36", w:24,h:36},
+  /* GRID WINDOWS (SP-45): their own picker section. Aluminum grid units are
+     stock (no lead-time note). Gridded vinyl is a custom order
+     (leadTime: 'custom-2-3wk', "2-3 week delivery"). Keys are
+     "Colour Material Grid WxH" so a saved design and the worker's
+     SELL.windows agree. Keep this list in sync with worker/pricing.js.
+     No grid versions of the 72x48 slider, the sidelight, or the 12x12
+     aluminum (standard grid spacing is 12in, so a 12x12 pane gets no
+     muntins). Plain 12x12 aluminum stays in the regular Window list. */
+  {grp:"Grid Windows", key:"White Aluminum Grid 18x27", label:"White Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"White Aluminum Grid 24x36", label:"White Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"Brown Aluminum Grid 18x27", label:"Brown Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"Brown Aluminum Grid 24x36", label:"Brown Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"Black Aluminum Grid 18x27", label:"Black Aluminum 18x27 \u00b7 Grid", w:18,h:27},
+  {grp:"Grid Windows", key:"Black Aluminum Grid 24x36", label:"Black Aluminum 24x36 \u00b7 Grid", w:24,h:36},
+  {grp:"Grid Windows", key:"White Vinyl Grid 18x24", label:"White Vinyl 18x24 \u00b7 Grid", w:18,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 24x30", label:"White Vinyl 24x30 \u00b7 Grid", w:24,h:30, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 36x24", label:"White Vinyl 36x24 \u00b7 Grid", w:36,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"White Vinyl Grid 36x36", label:"White Vinyl 36x36 \u00b7 Grid", w:36,h:36, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 18x24", label:"Black Vinyl 18x24 \u00b7 Grid", w:18,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 24x36", label:"Black Vinyl 24x36 \u00b7 Grid", w:24,h:36, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 36x24", label:"Black Vinyl 36x24 \u00b7 Grid", w:36,h:24, leadTime:"custom-2-3wk"},
+  {grp:"Grid Windows", key:"Black Vinyl Grid 36x36", label:"Black Vinyl 36x36 \u00b7 Grid", w:36,h:36, leadTime:"custom-2-3wk"},
   {grp:"Transom", key:"White Transom 3x10", label:"Horizontal Transom 36x10 · White", w:36,h:10},
   {grp:"Transom", key:"White Transom 5x10", label:"Horizontal Transom 60x10 · White", w:60,h:10},
   {grp:"Transom", key:"Brown Transom 3x10", label:"Horizontal Transom 36x10 · Brown", w:36,h:10},
@@ -2709,8 +2731,8 @@ function applyStarterConfig(u){
     var cfg=JSON.parse(JSON.stringify(u.cfg));
     var c=Object.assign(base, cfg);
     c.use=u.k;
-    // Starters keep exactly the add-ons/vents/soffit they always had: the
-    // showcase's shutters, boxes and gable vents are not part of their recipe.
+    // Starters keep exactly the add-ons/soffit they always had: the
+    // showcase's shutters and boxes are not part of their recipe.
     c.addons=Object.assign({}, JSON.parse(JSON.stringify(STOCK_CONFIG.addons||{})), LEGACY_ADDONS, cfg.addons||{});
     if(!cfg.soffit) c.soffit=LEGACY_SOFFIT;
     c.doors=cfg.doors||[];
@@ -2720,7 +2742,11 @@ function applyStarterConfig(u){
       return o;
     });
     c.porchLights=cfg.porchLights||[];
-    if(!cfg.vents) c.vents=[];
+    /* Vents come INCLUDED on every standard build (Nando, 4 Dec 2026): a
+       starter without its own vent list keeps the stock build's two gable
+       vents (front + back, auto-centred). They used to be stripped to none.
+       Each is still its own removable item; Add-Ons > Vents adds them back. */
+    if(!cfg.vents) c.vents=JSON.parse(JSON.stringify((STOCK_CONFIG&&STOCK_CONFIG.vents)||[]));
     if(!cfg.shelves) c.shelves=base.shelves||[];
     applyDesignConfig(c);
     sn=starterColorName(c.sidingColor, typeof WALL_COLORS!=='undefined'?WALL_COLORS:[], sn);
@@ -3113,6 +3139,7 @@ function setShedUse(k){
 
   /* Last, because it reframes the windows this preset just placed. */
   if(u.scheme && typeof applyColorScheme==='function') applyColorScheme(u.scheme);
+  if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior({silent:true});
   if(typeof clampPorch==='function') clampPorch();
   renderUseGrid();
   if(typeof applyRecommendations==='function') applyRecommendations();
@@ -4915,7 +4942,10 @@ function setIntFinish(v,el){
   // Drops a loft or shelves that are no longer buildable BEFORE the rebuild, so
   // the model and the quote never show one on a finished shed.
   syncBuildInsUI();
+  if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior();
   renderInteriorColors(); buildShed();
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  if(typeof renderPlacedWindows==='function') renderPlacedWindows();
   var hint=document.getElementById('insideHint');
   if(hint) hint.style.display=(v==='none')?'none':'block';
 }
@@ -10234,7 +10264,9 @@ function buildDoor(){
        (Nando, 2 Nov 2026): solid doors (basic, X-trim, fairytale, 6-panel...)
        and roll-ups get nothing and are not charged (worker gridDoorBasis). */
     // Craftsman / cedar transom lites are already divided (<12in): skipped, as in the worker.
-    if(gridsOn() && !isRollup && !isCedar && DOOR!=='craftsman') addGridsToGlass(DG, glassMat, muntinMat);
+    /* Grid muntins on doors used to come from the Grids add-on. That add-on
+       is gone; grid doors (9-lite etc.) are their own door types and are not
+       added here. */
     // ---- place the local door group onto its wall ----
     // The group was built facing +z (front). Rotate to face the wall normal, then
     // position at the door's center along the wall.
@@ -11609,8 +11641,10 @@ function buildWindows(){
       }
       else if(/72x48$/.test(String(wd.type))) grp.add(vbar(fT*0.8, winH, 0, 0));   // XO meeting rail
     }
-    // GRIDS: 12in muntins in the frame colour on every pane (not the no-grid 72x48 / sidelight units).
-    if(gridsOn() && !winNoGrid(wd)) addGridsToGlass(grp, glassMatW, frameMat);
+    // GRIDS: 12in muntins in the frame colour, only on Grid window types
+    // (the old global add-on is gone; vinyl/transom/premium/plain aluminum
+    // stay clear unless the catalog entry itself is a Grid window).
+    if(winIsGridWindow(wd)) addGridsToGlass(grp, glassMatW, frameMat);
     if(EDIT_MODE && selectedKind==='window' && selectedWindow===idx){
       var ring=new THREE.Mesh(
         new THREE.BoxGeometry(winW+0.16, winH+0.16, 0.006),
@@ -12821,10 +12855,54 @@ function winRetS(q, wd){
   if(hi<lo) return q.d/2;
   return Math.max(lo, Math.min(hi, s));
 }
-/* Is this one of the new no-grid units (72x48 XO slider, 24x80 sidelight)? */
+/* Is this one of the new no-grid units (72x48 XO slider, 24x80 sidelight)?
+   Used for the sash/meeting-rail layout, not for the Grids add-on. */
 function winNoGrid(wd){
   var t=String((wd&&wd.type)||'');
   return /Sidelight/.test(t) || /Vinyl 72x48$/.test(t);
+}
+/* Legacy add-on mapping: only a plain aluminum window becomes its Grid
+   counterpart. Vinyl, transom, premium, 72x48 and sidelight just lose the
+   old add-on (gridded vinyl is a new custom product, not a silent upgrade
+   of a saved vinyl window). */
+function winIsPlainAluminum(wd){
+  return /^(White|Black|Brown)\s+Aluminum\s+\d+\s*x\s*\d+$/.test(String((wd&&wd.type)||''));
+}
+function gridTypeForLegacyAddon(wd){
+  var t=String((wd&&wd.type)||'');
+  if(winIsGridWindow(wd)) return t;
+  if(!winIsPlainAluminum(wd)) return null;
+  var key=t.replace(/^(White|Black|Brown)\s+Aluminum\s+/, '$1 Aluminum Grid ');
+  /* 12x12 has no Grid catalog entry (12in spacing does not fit), so this
+     returns null and the plain 12x12 is kept, with no uplift. */
+  return catalogEntryByKey(key) ? key : null;
+}
+/* A preview-era "Aluminum Grid 12x12" is not a real product anymore. Fold
+   it back to the plain 12x12 so a saved design still loads and prices. */
+function normalizeDroppedGridTypes(windows){
+  (windows||[]).forEach(function(wd){
+    var t=String((wd&&wd.type)||'');
+    var m=/^(White|Black|Brown)\s+Aluminum Grid 12x12$/.exec(t);
+    if(!m) return;
+    wd.type=m[1]+' Aluminum 12x12';
+    wd.w=12; wd.h=12;
+    if('grids' in wd) delete wd.grids;
+  });
+}
+function migrateLegacyGridAddon(addons, windows){
+  normalizeDroppedGridTypes(windows);
+  if(!addons || !addons.grids) return;
+  (windows||[]).forEach(function(wd){
+    if(!wd) return;
+    var next=gridTypeForLegacyAddon(wd);
+    if(next){
+      wd.type=next;
+      var e=catalogEntryByKey(next);
+      if(e){ wd.w=e.w; wd.h=e.h; }
+    }
+    if('grids' in wd) delete wd.grids;
+  });
+  addons.grids=false;
 }
 /* Allowed centre positions along the main wall, as [lo,hi] runs of s, for a
    fixture half-width hw: off the corner trim, and on a partial porch off the
@@ -14561,8 +14639,8 @@ var WIZ_STEPS = [
      Siding & color 4); everything else goes by title. */
   {title:"Roof",               sub:"Type, color, pitch, overhang & details."},
   {title:"Siding & color",     sub:"Pick your look early."},
-  {title:"Doors",              sub:"Pick a size, then a style."},
-  {title:"Windows & Vents", skip:true,    sub:"Tap to add, then move or delete."},
+  {title:"Doors",              sub:"Tap to add."},
+  {title:"Windows", skip:true,    sub:"Tap to add."},
 {title:"Interior", skip:true,           sub:"Finish the inside, add a loft or shelves."},
   /* Electrical before Add-Ons: the package decides whether bulbs and porch
      lights are on the table at all, so choosing extras first meant picking
@@ -14682,7 +14760,8 @@ function wizRender(){
   next.textContent = (wizStep===WIZ_STEPS.length-1) ? 'Request Free Quote' : 'Next \u2192';
   // per-step entry actions — edit/drag on for windows, doors, and upgrades
   // (shelves & vents live on the upgrades step and need to be draggable).
-  ensureEditMode(wizIs('Windows & Vents') || wizIs('Doors') || wizIs('Interior') || wizIs('Electrical'));
+  ensureEditMode(wizIs('Windows') || wizIs('Doors') ||
+    (wizIs('Add-Ons') && typeof ventsData!=='undefined' && ventsData.length>0) || wizIs('Interior') || wizIs('Electrical'));
   // Fade the walls only when working INSIDE — shelves & loft (upgrades step).
   // Windows/doors sit in the wall and are viewed from outside, so no x-ray there.
   var wantXray = wizIs('Interior') || (wizIs('Foundation') && typeof FOUNDATION!=='undefined' && (FOUNDATION==='pad' || FOUNDATION==='existing') && FOUNDATION_FINISH==='coated');
@@ -14767,7 +14846,7 @@ function wallPickVents(){
   var wall=WALL_PICK_FOR;
   hideWallPick();
   if(wall && typeof ADD_WALL!=='undefined'){ ADD_WALL=wall; WIZ_ADDWALL_DOOR=wall; }
-  if(typeof wizGoTo==='function') wizGoTo('Windows & Vents');
+  if(typeof wizGoTo==='function') wizGoTo('Add-Ons');
   var found=-1;
   if(typeof ventsData!=='undefined' && ventsData)
     for(var i=0;i<ventsData.length;i++) if(ventsData[i] && ventsData[i].wall===wall){ found=i; break; }
@@ -14799,8 +14878,8 @@ function wizGoTo(title){
    step instead of doing nothing. */
 var ITEM_STEP = {
   door:   'Doors',
-  window: 'Windows & Vents',
-  vent:   'Windows & Vents',
+  window: 'Windows',
+  vent:   'Add-Ons',
   shelf:  'Interior',
   plight: 'Electrical'
 };
@@ -14884,23 +14963,52 @@ function pickPorchStyle(loc, el){
   if(typeof openPorchPage==='function') openPorchPage();
 }
 
+/* Reusable per-item lead-time flags. A catalog entry sets `leadTime` to
+   one of these ids; the short text is for the picker, the quote text is
+   what the quote line / PDF carries. The standard door/window list work
+   will reuse the same table for other non-stock items. Keep in sync with
+   worker/pricing.js LEAD_TIMES. */
+var LEAD_TIMES={
+  'custom-2-3wk':{id:'custom-2-3wk', short:'2-3 week delivery', quote:'Custom order, 2-3 week delivery'}
+};
+function catalogEntryByKey(key){
+  var t=String(key||'');
+  for(var i=0;i<WINDOW_CATALOG.length;i++) if(WINDOW_CATALOG[i].key===t) return WINDOW_CATALOG[i];
+  return null;
+}
+function leadTimeOf(entryOrKey){
+  var e=entryOrKey;
+  if(e && typeof e==='string') e=catalogEntryByKey(e);
+  if(e && e.type && !e.leadTime) e=catalogEntryByKey(e.type);
+  var id=e && e.leadTime;
+  return (id && LEAD_TIMES[id]) || null;
+}
+function winIsGridWindow(wd){
+  var t=String((wd && (wd.type||wd.key))||wd||'');
+  return /\bGrid\b/.test(t);
+}
+
 // ---- WINDOWS tiles (built from the catalog) ----
 // Category tiles for the Windows step. Tapping one slides open a grid of the
 // specific options below it (placeholder images for now).
 var WINDOW_CATS=[
-  {cat:'window',  name:'Window'},
+  {cat:'window',  name:'Standard'},
+  {cat:'grid',    name:'Grid'},
   {cat:'transom', name:'Transom'},
   /* Premium carries the same gold Luxury mark the hip and peak shells do, for
      the same reason: a tier only reads as a tier when it stops shouting in the
      house orange that "Popular" uses. */
-  {cat:'premium', name:'Premium'},
-  {cat:'vent',    name:'Vent',    sub:'16x8'}
+  {cat:'premium', name:'Premium'}
+  /* Vents moved out of the Windows step to the Add-Ons step (Nando, 4 Dec
+     2026: "I don't like that vents is mixed in with the window options").
+     See renderVentAddons. Placement, 3D, pricing and saved designs are
+     unchanged — only where the button and the placed list live. */
 ];
 /* Which catalog group a window category shows. 'window' is everything that is
    not one of the named groups, so a new group added to WINDOW_CATALOG shows up
    under its own tab rather than quietly joining the plain windows — which is
    exactly what a `wantTransom` boolean did to Premium the first time. */
-var WIN_CAT_GRP={ transom:'Transom', premium:'Premium' };
+var WIN_CAT_GRP={ transom:'Transom', premium:'Premium', grid:'Grid Windows' };
 /* Which icon a premium catalog entry draws. Keyed off the product in the key
    rather than a field on the catalog entry, because that array is kept
    identical to the server's copy and an icon name is a designer concern. */
@@ -14919,6 +15027,7 @@ function itemIcon(kind){
   var p='';
   switch(kind){
     case 'window':  p='<rect x="11" y="8" width="26" height="32" rx="1"/><line x1="24" y1="8" x2="24" y2="40"/><line x1="11" y1="24" x2="37" y2="24"/>'; break;
+    case 'grid':    p='<rect x="11" y="8" width="26" height="32" rx="1"/><line x1="24" y1="8" x2="24" y2="40"/><line x1="19.5" y1="8" x2="19.5" y2="40"/><line x1="28.5" y1="8" x2="28.5" y2="40"/><line x1="11" y1="18" x2="37" y2="18"/><line x1="11" y1="30" x2="37" y2="30"/>'; break;
     case 'transom': p='<rect x="6" y="18" width="36" height="13" rx="1"/><line x1="18" y1="18" x2="18" y2="31"/><line x1="30" y1="18" x2="30" y2="31"/>'; break;
     // The "vertical" transoms (12x24/12x30/14x36 — tall, narrow, stand on
     // end) were sharing this same wide/short icon with the horizontal 3x10/
@@ -14968,7 +15077,8 @@ function inWH(w, h) { return w + '" W x ' + h + '" H'; }
 function nominal(i) { return Math.floor(i / 12) + '/' + (Math.round(i) % 12); }
 function supplierWindowLabel(type, w, h) {
   const k = String(type || '').trim();
-  const m = /^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)\s+(\d+)\s*x\s*(\d+)$/.exec(k);
+  const isGrid = /\sGrid\s/.test(k);
+  const m = /^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)(?:\s+Grid)?\s+(\d+)\s*x\s*(\d+)$/.exec(k);
   if (m) {
     const color = m[1], mat = m[2];
     let W = Number(w) || 0, H = Number(h) || 0;
@@ -14982,7 +15092,7 @@ function supplierWindowLabel(type, w, h) {
       const op = (W <= 12 && H <= 12) ? 'Fixed' : 'Slider (XO)';
       /* Black vinyl is black exterior / white interior (owner, 20 Oct 2026). */
       const fr = (mat === 'Vinyl' && color === 'Black') ? 'Black ext / White int vinyl' : color + ' ' + mat.toLowerCase();
-      return 'Window ' + inWH(W, H) + ' \u00b7 ' + op + ' \u00b7 ' + fr + ' frame';
+      return 'Window ' + inWH(W, H) + ' \u00b7 ' + op + ' \u00b7 ' + fr + ' frame' + (isGrid ? ' \u00b7 Grid' : '');
     }
     if (mat === 'Transom') return 'Transom Window ' + inWH(W, H) + ' \u00b7 Fixed \u00b7 ' + color + ' frame';
     return mat + ' Window ' + inWH(W, H) + ' \u00b7 ' + color + ' frame';
@@ -15022,11 +15132,335 @@ function supplierDoorLabel(dd) {
   return null;
 }
 
+
+/* Color filter at the top of the Windows and Doors steps. Chips are All
+   plus each frame/door color in the catalog. It only hides tiles; it does
+   not change anything already placed. The last pick is remembered for the
+   rest of this session, and both steps share it. */
+var OPENING_COLOR_FILTER='all';
+var OPENING_COLOR_ORDER=['white','black','brown'];
+var OPENING_COLOR_SWATCH={white:'#f5f5f2',black:'#1f1f1f',brown:'#4A3B2E'};
+/* Material first on the Windows step, then color chips filter within it.
+   'specialty' holds transoms, bar windows (bi-fold / lift-up) and sidelights
+   — they are not the standard aluminum or vinyl shed units. */
+var OPENING_MATERIAL='vinyl';
+function finishedInteriorRequiresVinyl(){
+  return typeof INT_FINISH!=='undefined' && INT_FINISH && INT_FINISH!=='none';
+}
+function windowMaterialOf(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  if(/\bVinyl\b/.test(t)) return 'vinyl';
+  if(/\bAluminum\b/.test(t)) return 'aluminum';
+  return 'specialty';
+}
+function windowMatchesMaterial(e, mat){
+  var m=mat==null?OPENING_MATERIAL:mat;
+  if(!m) return true;
+  return windowMaterialOf(e)===m;
+}
+function openingColorOfWindow(entryOrKey){
+  var t=String((entryOrKey&&(entryOrKey.key||entryOrKey.type||entryOrKey.label))||entryOrKey||'');
+  var m=/^(White|Black|Brown)\b/i.exec(t);
+  return m ? m[1].toLowerCase() : null;
+}
+function windowColorOptions(){
+  var seen={};
+  (WINDOW_CATALOG||[]).forEach(function(e){
+    if(!windowMatchesMaterial(e)) return;
+    var c=openingColorOfWindow(e);
+    if(c) seen[c]=true;
+  });
+  return OPENING_COLOR_ORDER.filter(function(c){ return seen[c]; });
+}
+function windowMatchesColorFilter(e, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return openingColorOfWindow(e)===col;
+}
+function doorStyleColor(styleRow){
+  var label=String((styleRow&&styleRow[1])||'');
+  var m=/\b(White|Black|Brown)\b/i.exec(label);
+  return m ? m[1].toLowerCase() : null;
+}
+function doorStyleOffersColor(styleRow, color, sizeEntry){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  var fixed=doorStyleColor(styleRow);
+  if(fixed) return fixed===col;
+  var style=styleRow&&styleRow[0];
+  var st=(typeof DOOR_COLOR_SETS!=='undefined' && DOOR_COLOR_SETS[style])||null;
+  if(st){
+    for(var i=0;i<st.opts.length;i++) if(String(st.opts[i].k).toLowerCase()===col) return true;
+    return false;
+  }
+  var kind=sizeEntry&&sizeEntry.kind;
+  if(kind==='cedar' || /cedar/i.test(String(style||'')) || /cedar/i.test(String((styleRow&&styleRow[1])||'')))
+    return false;
+  /* Shop-built singles and doubles have no catalog color — they take the
+     shed's door paint — so the filter does not hide them. */
+  return true;
+}
+function doorSizeMatchesColor(sizeEntry, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return (sizeEntry.styles||[]).some(function(s){ return doorStyleOffersColor(s, col, sizeEntry); });
+}
+function doorSectionMatchesColor(sec, color){
+  var col=color==null?OPENING_COLOR_FILTER:color;
+  if(!col||col==='all') return true;
+  return (DOOR_SIZES||[]).some(function(c){ return c.section===sec && doorSizeMatchesColor(c, col); });
+}
+function doorColorOptions(){
+  var seen={};
+  (DOOR_SIZES||[]).forEach(function(sz){
+    (sz.styles||[]).forEach(function(row){
+      var c=doorStyleColor(row);
+      if(c) seen[c]=true;
+      var st=(typeof DOOR_COLOR_SETS!=='undefined' && DOOR_COLOR_SETS[row[0]])||null;
+      if(st) st.opts.forEach(function(o){ if(o&&o.k) seen[String(o.k).toLowerCase()]=true; });
+    });
+  });
+  return OPENING_COLOR_ORDER.filter(function(c){ return seen[c]; });
+}
+function openingColorOptions(kind){
+  return kind==='door' ? doorColorOptions() : windowColorOptions();
+}
+function openingColorBarHTML(kind){
+  var colors=openingColorOptions(kind);
+  var cur=OPENING_COLOR_FILTER||'all';
+  if(cur!=='all' && colors.indexOf(cur)<0) cur='all';
+  var chips=[{k:'all',name:'All'}].concat(colors.map(function(c){
+    return {k:c, name:c.charAt(0).toUpperCase()+c.slice(1)};
+  }));
+  var h='<div class="opening-color-filter" role="radiogroup" aria-label="Filter by color">';
+  chips.forEach(function(ch){
+    var on=ch.k===cur?' on':'';
+    var sw=(ch.k!=='all' && OPENING_COLOR_SWATCH[ch.k])
+      ? '<span class="swatch" style="background:'+OPENING_COLOR_SWATCH[ch.k]+'"></span>'
+      : '';
+    h+='<button type="button" class="opening-color-chip'+on+'" role="radio" aria-checked="'+(ch.k===cur?'true':'false')+'" data-color="'+ch.k+'" onclick="setOpeningColorFilter(\''+ch.k+'\')">'+sw+ch.name+'</button>';
+  });
+  h+='</div>';
+  return h;
+}
+function paintOpeningColorBar(id, kind){
+  var host=document.getElementById(id); if(!host) return;
+  host.innerHTML=openingColorBarHTML(kind);
+}
+function refreshOpeningSubPages(){
+  if(typeof _spStack==='undefined' || !_spStack.length) return;
+  var any=false;
+  _spStack.forEach(function(p){
+    if(typeof p.rebuild==='function'){ p.b=p.rebuild(); any=true; }
+  });
+  if(any && typeof _spRender==='function') _spRender(true);
+}
+function setOpeningColorFilter(color){
+  var next=String(color||'all').toLowerCase();
+  if(next!=='all' && OPENING_COLOR_ORDER.indexOf(next)<0) next='all';
+  OPENING_COLOR_FILTER=next;
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  if(typeof buildDoorGrid==='function') buildDoorGrid();
+  refreshOpeningSubPages();
+}
+function openingMaterialBarHTML(){
+  var locked=finishedInteriorRequiresVinyl();
+  var cur=OPENING_MATERIAL||'vinyl';
+  if(locked && cur==='aluminum') cur='vinyl';
+  var opts=[
+    {k:'aluminum', name:'Aluminum'},
+    {k:'vinyl', name:'Vinyl \u00b7 Double Pane'},
+    {k:'specialty', name:'Specialty'}
+  ];
+  var h='<div class="opening-material-filter" role="radiogroup" aria-label="Window material">';
+  opts.forEach(function(o){
+    if(o.k==='aluminum' && locked) return;
+    var on=o.k===cur?' on':'';
+    h+='<button type="button" class="opening-material-chip'+on+'" role="radio" aria-checked="'+(o.k===cur?'true':'false')+'" data-material="'+o.k+'" onclick="setOpeningMaterial(\''+o.k+'\')">'+o.name+'</button>';
+  });
+  h+='</div>';
+  if(locked) h+='<div class="opening-material-note">Double-pane vinyl is required with a finished interior.</div>';
+  return h;
+}
+function setOpeningMaterial(mat){
+  var next=String(mat||'vinyl').toLowerCase();
+  if(next!=='aluminum' && next!=='vinyl' && next!=='specialty') next='vinyl';
+  if(finishedInteriorRequiresVinyl() && next==='aluminum') next='vinyl';
+  OPENING_MATERIAL=next;
+  var colors=windowColorOptions();
+  if(OPENING_COLOR_FILTER!=='all' && colors.indexOf(OPENING_COLOR_FILTER)<0) OPENING_COLOR_FILTER='all';
+  if(typeof buildWindowGrid==='function') buildWindowGrid();
+  refreshOpeningSubPages();
+}
+/* Picker operation label only — quote/PDF still use supplierWindowLabel.
+   source 'code' is an explicit SKU or catalog rule; 'inferred' is taken
+   from the Home Depot / TAFCO model the size is priced from, or from the
+   previous generic "Slider (XO)" label where no SKU exists. */
+function windowOperationInfo(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  if(/Bi-Fold/.test(t)) return {op:'Bi-Fold', source:'code'};
+  if(/Lift-Up/.test(t)) return {op:'Lift-Up', source:'code'};
+  if(/Transom/.test(t) || /Sidelight/.test(t)) return {op:'Fixed', source:'code'};
+  if(/72x48/.test(t)) return {op:'Slider', source:'code'};
+  var base=t.replace(' Grid ', ' ');
+  if(/Aluminum 12x12$/.test(base)) return {op:'Fixed', source:'code'};
+  if(base==='White Vinyl 18x24' || base==='White Vinyl 24x30') return {op:'Single Hung', source:'code'};
+  if(base==='White Vinyl 36x36') return {op:'Slider', source:'code'};
+  if(base==='White Vinyl 24x36') return {op:'Single Hung', source:'code'};
+  if(base==='White Vinyl 36x24') return {op:'Single Hung', source:'inferred'};
+  if(base==='Black Vinyl 18x24' || base==='Black Vinyl 24x30' || base==='Black Vinyl 24x36' || base==='Black Vinyl 36x24')
+    return {op:'Single Hung', source:'inferred'};
+  if(base==='Black Vinyl 36x36') return {op:'Slider', source:'inferred'};
+  if(/Aluminum 18x27$/.test(base) || /Aluminum 24x36$/.test(base))
+    return {op:'Slider', source:'inferred'};
+  return {op:'Slider', source:'inferred'};
+}
+function windowOperation(e){ return windowOperationInfo(e).op; }
+function nearestVinylForAluminum(type){
+  var t=String(type||'');
+  if(!/\bAluminum\b/.test(t)) return null;
+  var isGrid=/\bGrid\b/.test(t);
+  var color=/^Black/.test(t)?'Black':'White'; // no brown vinyl
+  var m=/(\d+)\s*x\s*(\d+)/.exec(t);
+  var w=m?+m[1]:0, h=m?+m[2]:0;
+  function pool(col){
+    return (WINDOW_CATALOG||[]).filter(function(e){
+      return e.key.indexOf(col+' Vinyl')===0 && (/\bGrid\b/.test(e.key)===isGrid);
+    });
+  }
+  var cands=pool(color);
+  if(!cands.length && color==='Black') cands=pool('White');
+  if(!cands.length) return null;
+  var best=null, bestCost=Infinity;
+  cands.forEach(function(e){
+    var cost=Math.abs(e.w*e.h-w*h)*2+Math.abs(e.w-w)+Math.abs(e.h-h);
+    if(cost<bestCost){ bestCost=cost; best=e; }
+  });
+  return best;
+}
+function migrateAluminumWindowsToVinyl(windows){
+  if(!finishedInteriorRequiresVinyl()) return 0;
+  var n=0;
+  (windows||[]).forEach(function(wd){
+    if(!wd || !/\bAluminum\b/.test(String(wd.type||''))) return;
+    var next=nearestVinylForAluminum(wd.type);
+    if(!next) return;
+    wd.type=next.key; wd.w=next.w; wd.h=next.h;
+    n++;
+  });
+  return n;
+}
+function enforceVinylForFinishedInterior(opts){
+  opts=opts||{};
+  if(!finishedInteriorRequiresVinyl()) return 0;
+  if(OPENING_MATERIAL==='aluminum') OPENING_MATERIAL='vinyl';
+  var n=migrateAluminumWindowsToVinyl(typeof windowsData!=='undefined'?windowsData:[]);
+  if(n && !opts.silent && typeof showToast==='function')
+    showToast('Aluminum windows switched to vinyl \u2014 double-pane vinyl is required with a finished interior.');
+  return n;
+}
+
+
+/* Short names for the Windows / Doors picker tiles only. Quote and PDF
+   lines still use supplierWindowLabel / supplierDoorLabel. Color is omitted
+   when the color filter is already set, and "Window"/"Door" never appear
+   on a tile — the step already says what you are picking. */
+function windowPickerSize(e){
+  var w=Number((e&&e.w)||0), h=Number((e&&e.h)||0);
+  if(w && h) return w+'x'+h;
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  var m=/(\d+)\s*x\s*(\d+)\s*$/.exec(t);
+  if(!m) return '';
+  w=+m[1]; h=+m[2];
+  if(/Transom/.test(t) && h===10 && (w===3||w===5)) w=w*12;
+  return w+'x'+h;
+}
+function windowPickerLabel(e){
+  var t=String((e&&(e.key||e.type||e.label))||e||'');
+  var size=windowPickerSize(e);
+  var showColor=!OPENING_COLOR_FILTER || OPENING_COLOR_FILTER==='all';
+  var m=/^(White|Black|Brown)\s+(Vinyl|Aluminum|Transom|Bi-Fold Bar|Lift-Up Bar)/.exec(t);
+  var color=m?m[1]:'';
+  var kind=m?m[2]:'';
+  var op=windowOperation(e);
+  var name='';
+  if(/Sidelight/.test(t)) name=(showColor&&color?(color+' '):'')+'Sidelight'+(size?(' '+size):'');
+  else if(kind==='Bi-Fold Bar' || kind==='Lift-Up Bar') name=(size?size:'')+(op?(' \u00b7 '+op):'');
+  else if(kind==='Transom') name=(showColor&&color?(color+' '):'')+size;
+  else if(kind==='Vinyl' || kind==='Aluminum'){
+    var showMat=OPENING_MATERIAL!==kind.toLowerCase();
+    var mat=(showMat?kind:'');
+    var head=((showColor&&color)?(color+' '):'')+(mat?(mat+(size?(' '+size):'')):(size||''));
+    name=head.trim();
+  }
+  else {
+    name=String((e&&e.label)||t).replace(/\s*·\s*Grid\s*$/,'').replace(/\bWindows?\b/g,'').trim();
+    name=name||size||t;
+  }
+  if(op && name && name.indexOf(op)<0) name=name+' \u00b7 '+op;
+  return name;
+}
+function windowPickerTags(e){
+  var tags=[], t=String((e&&(e.key||e.type))||'');
+  if(/\bGrid\b/.test(t) && winCatOf(e)!=='grid') tags.push('Grid');
+  if(leadTimeOf(e)) tags.push('2-3 wk');
+  return tags;
+}
+function pickerTagsHTML(tags){
+  if(!tags||!tags.length) return '';
+  return '<div class="tile-tags">'+tags.map(function(tg){
+    return '<span class="tile-tag'+(/wk/i.test(tg)?' tile-tag-wait':'')+'">'+tg+'</span>';
+  }).join('')+'</div>';
+}
+function doorSizePickerLabel(c){
+  var n=String((c&&c.name)||'');
+  if(c.section==='single' || c.section==='double'){
+    var m=/^(\d+\'6?"|\d+\')/.exec(n);
+    return m?m[1]:n.replace(/\s*(Single|Double)$/,'');
+  }
+  if(c.cat==='resid') return 'Single';
+  if(c.cat==='residDouble') return 'Double';
+  if(c.cat==='sliding') return 'Sliding glass';
+  if(c.cat==='cedar') return 'Cedar double';
+  if(c.cat==='cedarSingle') return 'Cedar single';
+  if(c.cat==='fairytale') return 'Fairytale';
+  if(c.section==='garage') return 'Roll-up';
+  return n.replace(/\s*Doors?\s*$/i,'');
+}
+function doorStylePickerLabel(styleRow, sizeEntry){
+  var nm=String((styleRow&&styleRow[1])||'');
+  var color=doorStyleColor(styleRow);
+  var showColor=(!OPENING_COLOR_FILTER || OPENING_COLOR_FILTER==='all') && !!color;
+  var colorWord=color?color.charAt(0).toUpperCase()+color.slice(1):'';
+  if(sizeEntry && sizeEntry.section==='garage'){
+    var gm=/^(\d+\')/.exec(nm); return gm?gm[1]:nm.replace(/\s*Roll-Up/i,'').trim();
+  }
+  if(sizeEntry && (sizeEntry.cat==='cedar'||sizeEntry.cat==='cedarSingle')){
+    var cm=/^(\d+\'6?"|\d+\')/.exec(nm); return cm?cm[1]:nm.replace(/\s*Cedar/i,'').trim();
+  }
+  if(/Slider|slideglass/i.test(nm+(styleRow&&styleRow[0])||''))
+    return 'Sliding glass'+(showColor?(' \u00b7 '+colorWord):'');
+  nm=nm.replace(/\s*Doors?\s*$/i,'').replace(/\s*Entry\s*$/i,'').replace(/\s*Vinyl\s*$/i,'');
+  if(color){
+    nm=nm.replace(new RegExp('\\s*[·•,]?\\s*'+colorWord+'\\b','i'),'').replace(/\s*·\s*$/,'').trim();
+  }
+  nm=nm.replace(/\s*Steel\s*[·,]?\s*/i,' ').replace(/\s*·\s*Primed/i,', primed').replace(/\s+/g,' ').replace(/\s*·\s*$/,'').trim();
+  if(showColor) nm=nm?nm+' \u00b7 '+colorWord:colorWord;
+  return nm||String((styleRow&&styleRow[1])||'');
+}
+
 function buildWindowGrid(){
+  var mf=document.getElementById('windowMaterialFilter');
+  if(mf) mf.innerHTML=openingMaterialBarHTML();
+  paintOpeningColorBar('windowColorFilter','window');
   var host=document.getElementById('windowGrid');
   if(!host) return;
   var html='';
+  var shown=0;
   WINDOW_CATS.forEach(function(c){
+    if(c.cat!=='vent' && !(WINDOW_CATALOG||[]).some(function(e){ return winCatOf(e)===c.cat && windowMatchesMaterial(e) && windowMatchesColorFilter(e); }))
+      return;
+    shown++;
     var on = (openWinCat===c.cat)?' on':'';
     /* The badge REPLACES "Tap to choose" in the price slot rather than sitting
        beside it, the same swap applyRecommendations makes on the style grid —
@@ -15035,60 +15469,84 @@ function buildWindowGrid(){
     var cap = c.badge
       ? '<div class="tile-price has-badge"><span class="tile-price-badge'+
         (c.badge.tier?' tier-'+c.badge.tier:'')+'">'+c.badge.text+'</span></div>'
-      : '<div class="tile-price">'+(c.sub||'Tap to choose')+'</div>';
+      : (c.sub?('<div class="tile-price">'+c.sub+'</div>'):'');
     html+='<div class="tile'+on+'" onclick="openWindowOptions(\''+c.cat+'\')">'+
       '<div class="tile-img">'+itemIcon(c.cat)+'</div>'+
       '<div class="tile-cap"><div class="tile-name">'+c.name+'</div>'+cap+'</div>'+
       '<div class="tile-check">&#10003;</div></div>';
   });
+  if(!shown) html+='<div class="opening-color-empty">No windows in this color.</div>';
   host.innerHTML=html;
+}
+/* A panel must never open empty because the material picked earlier has
+   nothing in it: tapping a placed bi-fold (specialty) while the step is on
+   Vinyl used to land on "No windows in this material or color". Editing a
+   placed window opens on ITS material; otherwise, if the current material
+   has nothing in this category, the first material that does is used. The
+   finished-interior vinyl rule still wins over aluminum. */
+function syncOpeningMaterialFor(wantCat){
+  var inCat=(WINDOW_CATALOG||[]).filter(function(e){ return winCatOf(e)===wantCat; });
+  if(!inCat.length) return;
+  var mat=null;
+  var wd=(selectedKind==='window' && selectedWindow>=0) ? windowsData[selectedWindow] : null;
+  if(wd && wd.type) mat=windowMaterialOf(wd.type);
+  if(!mat || !inCat.some(function(e){ return windowMatchesMaterial(e, mat); })){
+    if(inCat.some(function(e){ return windowMatchesMaterial(e); })) mat=null;
+    else mat=windowMaterialOf(inCat[0]);
+  }
+  if(mat && mat==='aluminum' && finishedInteriorRequiresVinyl()) mat=null;
+  if(mat && mat!==OPENING_MATERIAL){
+    OPENING_MATERIAL=mat;
+    var colors=windowColorOptions();
+    if(OPENING_COLOR_FILTER!=='all' && colors.indexOf(OPENING_COLOR_FILTER)<0) OPENING_COLOR_FILTER='all';
+    if(typeof buildWindowGrid==='function') try{ buildWindowGrid(); }catch(e){}
+  }
+  if(OPENING_COLOR_FILTER!=='all' && !inCat.some(function(e){ return windowMatchesMaterial(e) && windowMatchesColorFilter(e); }))
+    OPENING_COLOR_FILTER='all';
 }
 function openWindowOptions(cat){
   if(cat==='vent'){ addVent(); renderPlacedWindows(); return; }
+  var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
+  var title=wantCat==='premium'?'Premium':wantCat==='transom'?'Transom':wantCat==='grid'?'Grid':'Standard';
+  syncOpeningMaterialFor(wantCat);
+  openSubPage(title, windowOptionsHTML(cat), function(){ return windowOptionsHTML(cat); });
+}
+function windowOptionsHTML(cat){
   var cat_=WINDOW_CATALOG, prices=(quoteCache.optionPrices && quoteCache.optionPrices.windows) || {};
-  var wantCat = (cat==='premium'||cat==='transom') ? cat : 'window';
-  // Tapping a tile below SWAPS the selected window in place (see addWindowByKey)
-  // whenever a window is selected on the wall this panel is acting on — the exact
-  // same condition that decides swap-vs-add there. This panel is the ONLY place
-  // a window (transom included) can be reached after tapping it in the 3D view —
-  // clicking a window there opens straight to this grid with nothing behind it
-  // (the placed-items list with its own delete "x" is a separate panel, hidden
-  // underneath this one) — so with no remove option here, a selected window
-  // (transom or not) could be swapped or backed out of, but never deleted.
+  var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
   var editing = (selectedKind==='window' && selectedWindow>=0 && windowsData[selectedWindow]
                  && windowsData[selectedWindow].wall===ADD_WALL);
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-    (editing?'Tap one to swap it, or remove it below.':'Tap one to add it to the active wall.')+
-    '</div><div class="tgrid">';
+  var showVinylNote=wantCat==='grid' && (WINDOW_CATALOG||[]).some(function(e){
+    return winCatOf(e)==='grid' && windowMatchesMaterial(e) && windowMatchesColorFilter(e) && /Vinyl/.test(e.key) && leadTimeOf(e);
+  });
+  var intro=showVinylNote?'Vinyl grids take 2-3 weeks.':(editing?'Tap to swap.':'');
+  var out=openingMaterialBarHTML()+openingColorBarHTML('window')+
+    (intro?('<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+intro+'</div>'):'')+
+    '<div class="tgrid">';
+  var shown=0;
   cat_.forEach(function(e){
     if(winCatOf(e)!==wantCat) return;
+    if(!windowMatchesMaterial(e) || !windowMatchesColorFilter(e)) return;
+    shown++;
     var pr=priceTag(prices[e.key],'');
-    // Pick the icon by the entry's OWN actual shape (w<h stands on end),
-    // not by which category tab it's under — that's what had every transom
-    // showing the wide/short icon even when it was really the tall/narrow one.
-    // Each premium product gets its own icon: they are different mechanisms,
-    // and one shared "premium" tile would make the two indistinguishable on
-    // the only screen where a customer chooses between them.
     var icon=(wantCat==='premium')?premiumIcon(e.key)
-            :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom'):'window';
-    html+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
+            :(wantCat==='transom')?(e.w<e.h?'transom-v':'transom')
+            :(wantCat==='grid'?'grid':'window');
+    var prHtml=(pr||'')+pickerTagsHTML(windowPickerTags(e));
+    out+='<div class="tile" onclick="addWindowByKey(\''+e.key.replace(/'/g,"\\'")+'\')">'+
       '<div class="tile-img">'+itemIcon(icon)+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+(supplierWindowLabel(e.key,e.w,e.h)||e.label||e.key)+'</div><div class="tile-price">'+pr+'</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+windowPickerLabel(e)+'</div><div class="tile-price">'+prHtml+'</div></div></div>';
   });
-  html+='</div>';
-  /* The bi-fold's own controls, shown only when one is actually selected on
-     this wall. They live here rather than in the editor panel because this is
-     the page a tap on the window in the 3D view opens — the editor panel is
-     behind it, and a customer who has just opened their new window has no way
-     to know there is a second surface with the fold direction on it. */
-  if(editing && isBarWindow(windowsData[selectedWindow])) html+=barWindowControlsHTML(selectedWindow);
+  out+='</div>';
+  if(!shown) out+='<div class="opening-color-empty">No windows in this material or color.</div>';
+  if(editing && isBarWindow(windowsData[selectedWindow])) out+=barWindowControlsHTML(selectedWindow);
   if(editing){
-    html+='<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br)">'+
+    out+='<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br)">'+
        '<div onclick="removeSelectedWindow()" style="cursor:pointer;text-align:center;padding:13px;'+
        'border-radius:9px;border:1px solid rgba(255,107,107,.45);background:rgba(255,107,107,.08);'+
        'color:#ff6b6b;font-weight:800;font-size:13px">Remove this window</div></div>';
   }
-  openSubPage(wantCat==='premium'?'Premium Windows':wantCat==='transom'?'Transom Windows':'Windows', html);
+  return out;
 }
 /* THE BI-FOLD'S OWN CONTROLS.
 
@@ -15489,21 +15947,33 @@ function renderPlacedWindows(){
   windowsData.forEach(function(wd,i){
     var sel=(selectedKind==='window' && selectedWindow===i);
     html+='<div class="placed-row" onclick="editWindowIdx('+i+')" style="cursor:pointer'+(sel?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
-      '<span>'+_sheetEsc(itemSpec('window',wd).text)+' &middot; '+wallLabelFor(wd.wall)+
-      (isBifold(wd) ? (' &middot; '+(wd.open?'open':'closed')+', folds '+((wd.fold==='right')?'right':'left'))
+      '<span>'+_sheetEsc(windowPickerLabel(wd))+
+      ' &middot; '+wallLabelFor(wd.wall)+
+      (isBifold(wd) ? (' &middot; '+(wd.open?'open':'closed'))
        : isLiftUp(wd) ? (' &middot; '+(wd.open?'open':'closed')) : '')+
-      ' <span style="color:var(--blue);font-size:10px;font-weight:700;margin-left:4px">EDIT</span></span>'+
+      '</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'window\','+i+')">&times;</span></div>';
   });
-  ventsData.forEach(function(vd,i){
+  host.innerHTML = html
+    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html
+    : '<div class="wstep-sub">None yet.</div>';
+  renderVentAddons();   // every vent add/move/delete path already calls this
+}
+/* VENTS on the Add-Ons step: an "Add a vent" button plus the placed list.
+   Same addVent/openItemSheet/deleteItem the Windows step used to call. */
+function renderVentAddons(){
+  var host=document.getElementById('addonVents'); if(!host) return;
+  var html='<div class="addon-sec">Vents</div>'+
+    '<div onclick="addVent()" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:8px;cursor:pointer;background:var(--d3);border:1px solid var(--br);margin-bottom:6px">'+
+    '<div><div style="font-size:12px;font-weight:700;color:var(--w)">Gable Vent</div><div style="font-size:11px;color:var(--mu)">16x8 &middot; tap to add</div></div>'+
+    '<div style="font-size:18px;font-weight:800;color:#2BB5E8;line-height:1">+</div></div>';
+  (ventsData||[]).forEach(function(vd,i){
     var selV=(selectedKind==='vent' && selectedVent===i);
     html+='<div class="placed-row" onclick="openItemSheet(\'vent\','+i+')" style="cursor:pointer'+(selV?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
       '<span>'+_sheetEsc(itemSpec('vent',vd).text)+' &middot; '+wallLabelFor(vd.wall)+'</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'vent\','+i+')">&times;</span></div>';
   });
-  host.innerHTML = html
-    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap a window to change its type &mdash; or tap it in the 3D view to select, drag, or swap it.</div>'+html
-    : '<div class="wstep-sub">Nothing added yet \u2014 tap an option above.</div>';
+  host.innerHTML=html;
 }
 /* THE SHELF LIST. Windows and doors have had one of these since they were
    built; shelves never did. That is the whole reason a customer ended up with
@@ -15660,7 +16130,7 @@ function doorUpcharge(style, w){
   var v = dp && dp[style+'@'+w];
   return v!=null ? v : 0;
 }
-var DOOR_SECTIONS=[['single','Single Doors'],['double','Double Doors'],['residential','Residential Doors'],['garage','Roll-Up Garage Doors'],['custom','Custom Doors']];
+var DOOR_SECTIONS=[['single','Single'],['double','Double'],['residential','Residential'],['garage','Roll-Up'],['custom','Custom']];
 var openDoorCat=null;
 
 // Rich door-style icons matching the reference (single vs double aware).
@@ -15854,53 +16324,71 @@ function _doorSectionIcon(sec){
 }
 // LEVEL 1 — five category tiles on the step itself.
 function buildDoorGrid(){
+  paintOpeningColorBar('doorColorFilter','door');
   var host=document.getElementById('doorGrid'); if(!host) return;
   host.style.display='block';
+  host.innerHTML=doorSectionTilesHTML();
+}
+function doorSectionTilesHTML(){
   var html='<div class="tgrid">';
+  var shown=0;
   DOOR_SECTIONS.forEach(function(sec){
+    if(!doorSectionMatchesColor(sec[0])) return;
+    shown++;
     html+='<div class="tile" onclick="openDoorSection(\''+sec[0]+'\')">'+
       '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div><div class="tile-price">Tap to choose</div></div>'+
+      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div></div>'+
       '<div class="tile-check">&#10003;</div></div>';
   });
   html+='</div>';
-  host.innerHTML=html;
+  if(!shown) html+='<div class="opening-color-empty">No doors in this color.</div>';
+  return html;
 }
 // LEVEL 2 — sizes within the category, on a sub-page. Categories with a single
 // entry (residential, garage) skip straight to their options.
 function openDoorSection(sec){
-  var items=[]; DOOR_SIZES.forEach(function(c,i){ if(c.section===sec) items.push({c:c,i:i}); });
-  if(!items.length) return;
-  if(items.length===1){ openDoorOptions(items[0].i); return; }
+  var page=doorSectionPage(sec);
+  if(!page.items.length){
+    openSubPage(page.title, page.html, function(){ return doorSectionPage(sec).html; });
+    return;
+  }
+  if(page.items.length===1){ openDoorOptions(page.items[0].i); return; }
+  openSubPage(page.title, page.html, function(){ return doorSectionPage(sec).html; });
+}
+function doorSectionPage(sec){
+  var items=[]; DOOR_SIZES.forEach(function(c,i){ if(c.section===sec && doorSizeMatchesColor(c)) items.push({c:c,i:i}); });
   var secName=''; DOOR_SECTIONS.forEach(function(s){ if(s[0]===sec) secName=s[1]; });
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Pick a size.</div>'+
-    (items.some(function(it){ return it.c.styles.some(function(s){ return porchPickBlocked(s[0], s[3]||it.c.w); }); })
-      ? '<div class="porch-door-hint" style="font-size:12px;color:var(--mu);margin:-6px 0 12px">Your '+PORCH_LEN+' ft porch fits a single door \u2014 lengthen the porch for a double.</div>' : '')+
+  var html=openingColorBarHTML('door')+
+    (items.some(function(it){ return it.c.styles.some(function(row){ return porchPickBlocked(row[0], row[3]||it.c.w); }); })
+      ? '<div class="porch-door-hint" style="font-size:12px;color:var(--mu);margin:0 0 12px">This porch fits a single only \u2014 add length for a double.</div>' : '')+
     '<div class="tgrid">';
   items.forEach(function(it){
     var c=it.c, i=it.i;
     var ic=(c.kind==='cedar')?doorStyleIcon(c.styles[0][0],'cedar')
           :(c.kind==='fairytale')?doorStyleIcon('fairytale','single')
           :doorStyleIcon('basic', c.kind);
-    var off=c.styles.every(function(s){ return porchPickBlocked(s[0], s[3]||c.w); });
+    var off=c.styles.every(function(row){ return porchPickBlocked(row[0], row[3]||c.w); });
     if(off){
       html+='<div class="tile porch-off" aria-disabled="true" title="'+porchTooShortHint()+'" style="opacity:.42;cursor:not-allowed" onclick="showToast(porchTooShortHint())">'+
         '<div class="tile-img">'+ic+'</div>'+
-        '<div class="tile-cap"><div class="tile-name">'+c.name+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for the '+PORCH_LEN+' ft porch</div></div></div>';
+        '<div class="tile-cap"><div class="tile-name">'+doorSizePickerLabel(c)+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for this porch</div></div></div>';
       return;
     }
     html+='<div class="tile" onclick="openDoorOptions('+i+')">'+
       '<div class="tile-img">'+ic+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+c.name+'</div><div class="tile-price">Tap to choose</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+doorSizePickerLabel(c)+'</div></div></div>';
   });
   html+='</div>';
-  openSubPage(secName, html);
+  if(!items.length) html+='<div class="opening-color-empty">No doors in this color.</div>';
+  return {title:secName, html:html, items:items};
 }
 function doorOptionsHTML(i){
   var c=DOOR_SIZES[i];
-  var h='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">Tap a style to add it to the active wall. Watch it appear in the 3D view.</div>'+
-    '<div class="tgrid">';
+  var h=openingColorBarHTML('door')+'<div class="tgrid">';
+  var shown=0;
   c.styles.forEach(function(s){
+    if(!doorStyleOffersColor(s, OPENING_COLOR_FILTER, c)) return;
+    shown++;
     var style=s[0], nm=s[1], hh=s[2], sw=s[3]||c.w;
     var up=doorUpcharge(style, sw);
     var pr = PRICE_LOCKED ? '' : (up>0 ? ('+'+priceTag(up)) : 'Included');
@@ -15908,21 +16396,21 @@ function doorOptionsHTML(i){
     if(porchPickBlocked(style, sw)){
       h+='<div class="tile porch-off" aria-disabled="true" title="'+porchTooShortHint()+'" style="opacity:.42;cursor:not-allowed" onclick="showToast(porchTooShortHint())">'+
         '<div class="tile-img">'+doorStyleIcon(style, c.kind)+'</div>'+
-        '<div class="tile-cap"><div class="tile-name">'+nm+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for the '+PORCH_LEN+' ft porch</div></div></div>';
+        '<div class="tile-cap"><div class="tile-name">'+doorStylePickerLabel(s,c)+'</div><div class="tile-price" style="white-space:normal;line-height:1.25">Too wide for this porch</div></div></div>';
       return;
     }
-    var supD=supplierDoorLabel({style:style,w:sw,h:hh}), supSz=supD&&/\d+" W x [\d.]+" H \([^)]*\)/.exec(supD);
     h+='<div class="tile" onclick="addDoorByStyle(\''+style+'\','+sw+','+hh+')">'+
       '<div class="tile-img">'+doorStyleIcon(style, c.kind)+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+nm+(supSz?'<div style="font-size:10px;font-weight:600;opacity:.8">'+supSz[0]+'</div>':'')+'</div><div class="tile-price">'+pr+'</div></div></div>';
+      '<div class="tile-cap"><div class="tile-name">'+doorStylePickerLabel(s,c)+'</div><div class="tile-price">'+pr+'</div></div></div>';
   });
   h+='</div>';
+  if(!shown) h+='<div class="opening-color-empty">No doors in this color.</div>';
   return h;
 }
 function openDoorOptions(i){
   // Drill-in sub-page, same pattern as the concrete stain colors and windows.
   openDoorCat=i;
-  openSubPage(DOOR_SIZES[i].name, doorOptionsHTML(i));
+  openSubPage(DOOR_SIZES[i].name, doorOptionsHTML(i), function(){ return doorOptionsHTML(i); });
   var host=document.getElementById('doorOptions'); if(host){ host.style.display='none'; host.innerHTML=''; }
 }
 /* ADD_ANOTHER_DOOR — explicit intent to place a SECOND door on a wall.
@@ -15936,20 +16424,14 @@ function startAnotherDoor(){
   ADD_ANOTHER_DOOR=true;
   selectedKind=null; selectedDoor=-1;      // clear the edit target, or it swaps
   buildShed(); renderPlacedDoors();
-  // Open the same five category tiles the step itself shows, on a sub-page.
-  var html='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
-    'Adding a SECOND door to the <b style="color:var(--w)">'+(WIZ_ADDWALL_DOOR||'front')+
-    '</b> wall. It gets placed clear of what\'s already there \u2014 drag it to move it.'+
-    '</div><div class="tgrid">';
-  DOOR_SECTIONS.forEach(function(sec){
-    html+='<div class="tile" onclick="openDoorSection(\''+sec[0]+'\')">'+
-      '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
-      '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div>'+
-      '<div class="tile-price">Tap to choose</div></div>'+
-      '<div class="tile-check">&#10003;</div></div>';
-  });
-  html+='</div>';
-  openSubPage('Add another door', html);
+  // Open the same category tiles the step itself shows, on a sub-page.
+  function anotherDoorHTML(){
+    return openingColorBarHTML('door')+
+      '<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
+      'Adding a second one to the '+(WIZ_ADDWALL_DOOR||'front')+' wall.'+
+      '</div>'+doorSectionTilesHTML();
+  }
+  openSubPage('Add another', anotherDoorHTML(), anotherDoorHTML);
 }
 function addDoorByStyle(style, w, h){
   var _wall=WIZ_ADDWALL_DOOR||'front', _single=doorPickForWall(_wall, style, w, h);
@@ -16200,15 +16682,16 @@ function doorEditHTML(i){
     h+='<div class="tile'+(on?' on':'')+'" onclick="openDoorSection(\''+sec[0]+'\')">'+
        '<div class="tile-img">'+_doorSectionIcon(sec[0])+'</div>'+
        '<div class="tile-cap"><div class="tile-name">'+sec[1]+'</div>'+
-       '<div class="tile-price">'+(on?'Current':'Tap to switch')+'</div></div>'+
+       (on?'<div class="tile-price">Current</div>':'')+
+       '</div>'+
        '<div class="tile-check">&#10003;</div></div>';
   });
   h+='</div>';
 
   // ---- styles available at the current size ----
-  h+='<span class="lbl">'+c.name+' styles</span><div class="tgrid">';
+  h+='<span class="lbl">Style</span><div class="tgrid">';
   c.styles.forEach(function(st){
-    var style=st[0], nm=st[1], hh=st[2], sw=st[3]||c.w;
+    var style=st[0], nm=doorStylePickerLabel(st,c), hh=st[2], sw=st[3]||c.w;
     var up=doorUpcharge(style, sw);
     var pr = PRICE_LOCKED ? '' : (up>0 ? ('+'+priceTag(up)) : 'Included');
     var on=(dd.style===style);
@@ -16251,6 +16734,32 @@ function removeSelectedDoor(){
   if(selectedDoor<0||!doorsData[selectedDoor]) return;
   deleteItem('door', selectedDoor);
 }
+
+function doorPlacedShort(dd){
+  var st=String((dd&&dd.style)||'basic');
+  var w=Number(dd&&dd.w)||0;
+  var sz=st==='rollup'?(w<=76?"6'":w<=90?"7'":"8'")
+        :w<=38?"3'":w<=46?"3'6\"":w<=64?"5'":w<=76?"6'":"7'";
+  var names={basic:'Standard',craftsman:'Craftsman',xtrim:'X-Trim',arch:'Arch',panel4:'4-Panel',
+             res6:'6-Panel',reshalf:'Half lite',resfull:'Full lite',
+             res6B:'6-Panel',reshalfB:'Half lite',resfullB:'Full lite',
+             resDouble:'6-Panel',resDoubleFull:'Full lite',resDoubleFullB:'Full lite',
+             slideglass:'Sliding glass',slideglassB:'Sliding glass',
+             rollup:'Roll-up',cedar:'Cedar',cedarSingle:'Cedar',fairytale:'Fairytale'};
+  var name=names[st]||st;
+  var color='';
+  if(/B$/.test(st) && st!=='basic') color='Black';
+  else if(/^(res(6|half|full)|resDouble(Full)?|slideglass)$/.test(st)) color='White';
+  else if(typeof doorColorSet==='function' && doorColorSet(dd)){
+    var set=doorColorSet(dd), k=doorColorKey(dd);
+    if(k && k!==set.dflt){
+      var o=set.opts.filter(function(x){ return x.k===k; })[0];
+      color=(o&&o.name)||k;
+    }
+  }
+  if(st==='rollup') return sz+' '+name+(color?(' \u00b7 '+color):'');
+  return sz+' '+name+(color?(' \u00b7 '+color):'');
+}
 function renderPlacedDoors(){
   var host=document.getElementById('placedDoors'); if(!host) return;
   var names=DOOR_STYLE_NAMES;
@@ -16274,18 +16783,18 @@ function renderPlacedDoors(){
                                   : (dd.w<=38?"3'":(dd.w<=64?"5'":"6'"));
     var sel=(selectedKind==='door' && selectedDoor===i);
     html+='<div class="placed-row" onclick="editDoorIdx('+i+')" style="cursor:pointer'+(sel?';border-color:#2BB5E8;background:rgba(43,181,232,.10)':'')+'">'+
-      '<span>'+_sheetEsc(itemSpec('door',dd).text)+' &middot; '+wallLabelFor(dd.wall)+
-      (dd.awning?' <span style="color:var(--blue);font-size:10px">&middot; overhang</span>':'')+
-      ' <span style="color:var(--blue);font-size:10px;font-weight:700;margin-left:4px">EDIT</span></span>'+
+      '<span>'+_sheetEsc(doorPlacedShort(dd))+' &middot; '+wallLabelFor(dd.wall)+
+      (dd.awning?' &middot; overhang':'')+
+      '</span>'+
       '<span class="placed-x" onclick="event.stopPropagation();deleteItem(\'door\','+i+')">&times;</span></div>';
   });
   var addBtn='<div onclick="startAnotherDoor()" style="cursor:pointer;text-align:center;'+
     'margin-top:8px;padding:11px;border-radius:9px;border:1px dashed rgba(43,181,232,.55);'+
     'background:rgba(43,181,232,.08);color:var(--blue);font-weight:800;font-size:12.5px">'+
-    '+ Add another door</div>';
+    '+ Add another</div>';
   host.innerHTML = html
-    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap a door below to change its style or size &mdash; or tap it in the 3D view.</div>'+html+addBtn
-    : '<div class="wstep-sub">No doors yet \u2014 tap one above to add it.</div>';
+    ? '<div class="wstep-sub" style="margin-bottom:6px">Tap to edit.</div>'+html+addBtn
+    : '<div class="wstep-sub">None yet.</div>';
 }
 // Tap a placed-door row -> select it and open its options page, same as tapping
 // the door in the 3D view. This is how someone changes the DEFAULT front door
@@ -16989,10 +17498,13 @@ function reframeWindowsTo(colorWord){
        exists to prevent. They stock in White and Black in every size, so there
        is no reason not to reframe them with everything else. */
     var isTransom=/Transom/.test(t);
+    var isGrid=winIsGridWindow(wd);
     if(!isTransom && !/(Vinyl|Aluminum)/.test(t)) return;
     var want=t.replace(/^(White|Black|Brown)\s+/, colorWord+' ');
-    // Vinyl is the ask for ordinary windows; a transom stays a transom.
-    if(!isTransom) want=want.replace(/Aluminum/, 'Vinyl');
+    // Vinyl is the ask for ordinary (non-grid) windows; a transom stays a
+    // transom. A Grid window stays in its own family — aluminum grid does
+    // not become custom vinyl grid just because the trim colour changed.
+    if(!isTransom && !isGrid) want=want.replace(/Aluminum/, 'Vinyl');
     // Only retype to something the catalogue actually stocks in this size.
     for(var i=0;i<WINDOW_CATALOG.length;i++){
       if(WINDOW_CATALOG[i].key===want){ wd.type=want; return; }
@@ -17014,6 +17526,11 @@ function reframeWindowsTo(colorWord){
                  // a vertical must not fall back to a horizontal band, or the
                  // sidelight becomes a header and defaultCyFor moves it.
                  ((c.w<c.h) === (wd.w<wd.h));
+        })
+      : isGrid
+      ? WINDOW_CATALOG.filter(function(c){
+          return c.grp==='Grid Windows' && c.key.indexOf(colorWord+' ')===0 &&
+                 (/Aluminum/.test(c.key)===/Aluminum/.test(t));
         })
       : WINDOW_CATALOG.filter(function(c){ return c.grp===colorWord+' Vinyl'; });
     if(!pool.length) return;
@@ -17297,10 +17814,11 @@ function _spRender(keepScroll){
   var keep = keepScroll ? b.scrollTop : 0;
   t.textContent=top.t; b.innerHTML=top.b; sp.style.display='flex'; b.scrollTop=keep;
 }
-function openSubPage(title, bodyHTML){
+function openSubPage(title, bodyHTML, rebuild){
   // Pages STACK: categories -> sizes -> styles. The back arrow pops one level;
   // single-level pages (stain colors, windows) behave exactly as before.
-  _spStack.push({t:title, b:bodyHTML});
+  // rebuild (optional) re-renders this page in place, used by the color filter.
+  _spStack.push({t:title, b:bodyHTML, rebuild:rebuild});
   _spRender();
 }
 function subPageBack(){
@@ -17511,10 +18029,8 @@ var ADDON_ITEMS=[
   {k:'flowerboxes', name:'Flower Boxes', perWindow:true, sec:'openings'},
   {k:'doorAwning',  name:'Door Overhang', price:'price TBD \u00b7 pick which doors on the Doors step', sec:'openings'},
   {k:'shutters',    name:'Shutters',      sec:'openings'},
-  /* Grids (Nando, 2 Nov 2026): 12in muntins on every GLASS door and window,
-     +30% of each one's own price (worker gridsSellFor). Solid doors and
-     roll-ups get none and are not charged. */
-  {k:'grids',       name:'Grids (12" spacing) \u00b7 Glass Doors & Windows', pct:true, sec:'openings'},
+  /* The global Grids add-on was removed (SP-45). Grid muntins are now
+     their own window types under the Grid windows picker. */
   {k:'skylight',    name:'Skylight',      sec:'openings'},
   {k:'ramp',        name:'Metal Ramp',    sec:'access'},
   {k:'stairs',      name:'Stairs',        sec:'access'},
@@ -17629,6 +18145,7 @@ function addonPriceText(it){
 }
 function renderAddons(){
   if(typeof syncRidgeVentUI==='function') try{ syncRidgeVentUI(); }catch(e){}
+  renderVentAddons();
   var host=document.getElementById('addonList'); if(!host) return;
   var html=selectedAddonsHTML();
   // (Cupola moved to the Roof step — it's roof hardware, not a general add-on.)
@@ -19390,6 +19907,7 @@ function setWindowType(key){
   if(!e) return;
   var wd=windowsData[selectedWindow];
   wd.type=e.key; wd.w=e.w; wd.h=e.h;
+  if('grids' in wd) delete wd.grids;
   buildShed(); syncEditorPanel();
 }
 // Populate the window type dropdown from the catalog (grouped by material/color).
@@ -19400,9 +19918,11 @@ function populateWindowTypes(){
   var html='', lastGrp='';
   cat.forEach(function(e){
     if(e.grp!==lastGrp){ if(lastGrp) html+='</optgroup>'; html+='<optgroup label="'+e.grp+'">'; lastGrp=e.grp; }
-    var sizeLabel=e.key.replace(e.grp+' ','');
+    var sizeLabel=e.label||e.key.replace(e.grp+' ','');
     var _pw=priceTag(prices[e.key],'');
+    var lt=leadTimeOf(e);
     var pr=_pw?(' — '+_pw):'';
+    if(lt) pr+=' — '+lt.short;
     html+='<option value="'+e.key+'">'+sizeLabel+pr+'</option>';
   });
   if(lastGrp) html+='</optgroup>';
@@ -20721,6 +21241,9 @@ function applyDesignConfig(c){
       ? c.sprinklers.slice(0, 20).map(function(v){ var n=+v; return n>0 ? n : 5; }) : [];
     if(Array.isArray(c.doors))doorsData=c.doors;
     windowsData=Array.isArray(c.windows)?c.windows:[];
+    if(typeof normalizeDroppedGridTypes==='function') normalizeDroppedGridTypes(windowsData);
+    if(typeof migrateLegacyGridAddon==='function') migrateLegacyGridAddon(ADDONS, windowsData);
+    if(typeof enforceVinylForFinishedInterior==='function') enforceVinylForFinishedInterior({silent:true});
     /* DESIGNS SAVED BEFORE addShelf/addVent STAGGERED ANYTHING.
        They can hold several records at one identical coordinate — a real
        customer's saved design has three shelves at {back, 0.5, 48, 16, 10}
@@ -21498,6 +22021,7 @@ function paintRedline(){
   if(rl.windowSell>0){
     (rl.windowSellLines||[]).forEach(function(wl){
       html+=row('&nbsp;+ '+wl.label, '+'+money(wl.price), {color:'#8fe3ff'});
+      if(wl.note) html+=row('&nbsp;&nbsp;'+wl.note, '', {color:'#f0c36a'});
     });
   }
   if(rl.intSell>0){

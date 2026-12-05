@@ -158,9 +158,11 @@ test('size and colour everywhere: list rows, review sheet and the submitted item
   c.porchLightsData.length = 0; c.porchLightsData.push({ wall: 'front', pos: 0.3, style: 'modern' });
   c.renderPlacedWindows(); c.renderPlacedDoors();
   const wl = String(nodes.placedWindows.innerHTML), dl = String(nodes.placedDoors.innerHTML);
-  assert.match(wl, /Transom window 12\u00d724 \u00b7 White frame \u00b7 [^<]+ trim &middot; Left wall/);
-  assert.match(wl, /Vent 16\u00d78 \u00b7 Black &middot; Front wall/);
-  assert.match(dl, /Double door 6\u00d76'4" \u00b7 Siding color/);
+  /* SP-45 (4 Dec 2026): the Windows step's own list uses the short picker
+     label ("White 12x24 · Fixed"), and vents moved to Add-Ons. The review
+     sheet and the submitted item lines below still carry the full spec. */
+  assert.match(wl, /White 12x24 \u00b7 Fixed &middot; Left wall/);
+  assert.match(dl, /6' Standard &middot; Front wall/);
   // door with its own factory colour
   c.doorsData.push({ wall: 'right', pos: 0.5, style: 'res6B', w: 36, h: 82.5 });
   assert.match(c.itemSpec('door', c.doorsData[2]).text, /^Door 3\u00d76'8" \u00b7 Black \u00b7 /);
@@ -261,7 +263,7 @@ test('a duplicated window is saved, listed and reviewed like any added window', 
   const nodes = {}; const orig = c.document.getElementById;
   c.document.getElementById = (id) => (nodes[id] = nodes[id] || orig.call(c.document, id));
   c.renderPlacedWindows();
-  assert.equal((String(nodes.placedWindows.innerHTML).match(/Transom window 12\u00d724 \u00b7 White frame/g) || []).length, 3);
+  assert.equal((String(nodes.placedWindows.innerHTML).match(/White 12x24 \u00b7 Fixed/g) || []).length, 3);
   c.buildShed = () => {};
   vmMod.runInContext(DU_SRC, c, { filename: 'designer-upgrade.js' });
   assert.match(c.DU.specRows().find((r) => r[0] === 'Windows')[1], /^3\u00d7 Transom window 12\u00d724 \u00b7 White frame/);

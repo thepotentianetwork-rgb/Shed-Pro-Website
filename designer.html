@@ -352,6 +352,56 @@ textarea.inp{resize:vertical}
 .qsec-lbl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);margin:20px 0 10px;display:flex;align-items:center;gap:8px}
 .qsec-lbl::after{content:'';flex:1;height:1px;background:var(--br)}
 .qerr-box{display:none;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);border-radius:9px;padding:11px 13px;color:#ff8080;font-size:12px;font-weight:600;margin:10px 0}
+
+/* Color filter chips at the top of the Windows and Doors steps. One
+   scrollable row so four chips stay tappable on a phone without wrapping
+   the tile grid down. The filter only hides tiles; it does not change
+   anything already placed. */
+.opening-color-filter{
+  display:flex;flex-wrap:wrap;gap:6px;
+  margin:8px 0 10px;padding:2px 0 4px;
+}
+.opening-color-chip{
+  flex:1 1 calc(25% - 6px);justify-content:center;
+  display:inline-flex;align-items:center;gap:6px;
+  min-width:64px;min-height:36px;padding:6px 8px;border-radius:999px;
+  border:1px solid var(--br);background:var(--d3);color:var(--w);
+  font:700 12px/1 Barlow,sans-serif;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.opening-color-chip .swatch{
+  width:14px;height:14px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.28);flex-shrink:0;
+}
+.opening-color-chip[data-color="black"] .swatch{border-color:rgba(255,255,255,.45)}
+.opening-color-chip.on{
+  border-color:#2BB5E8;background:rgba(43,181,232,.12);
+  box-shadow:0 0 0 2px rgba(43,181,232,.28);
+}
+.opening-color-chip:focus-visible{outline:2px solid #2BB5E8;outline-offset:2px}
+.opening-color-empty{font-size:12px;color:var(--mu);padding:8px 2px 4px}
+.opening-material-filter{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;padding:2px 0 2px}
+.opening-material-chip{
+  flex:1 1 auto;justify-content:center;min-width:0;
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:36px;padding:6px 10px;border-radius:999px;
+  border:1px solid var(--br);background:var(--d3);color:var(--w);
+  font:700 12px/1.15 Barlow,sans-serif;cursor:pointer;text-align:center;
+  -webkit-tap-highlight-color:transparent;
+}
+.opening-material-chip.on{
+  border-color:#2BB5E8;background:rgba(43,181,232,.12);
+  box-shadow:0 0 0 2px rgba(43,181,232,.28);
+}
+.opening-material-chip[disabled],.opening-material-chip.is-off{
+  opacity:.4;cursor:not-allowed;pointer-events:none;
+}
+.opening-material-note{font-size:11px;color:var(--mu);margin:0 0 8px;line-height:1.35}
+
+.tile-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.tile-tag{font-size:10px;font-weight:700;letter-spacing:.03em;color:var(--mu);line-height:1.2}
+.tile-tag-wait{color:#f0c36a}
+
 /* Colour schemes. Two columns rather than a scroll strip: eight is few enough
    to show at once, and a row that scrolls hides the options nobody knows to
    look for — which is the whole reason this exists. */
@@ -612,7 +662,7 @@ textarea.inp{resize:vertical}
     <div id="wallPick" class="wall-pick">
       <div class="wall-pick-t" id="wallPickT">Front wall</div>
       <button onclick="wallPickGo('Doors')">Doors</button>
-      <button onclick="wallPickGo('Windows &amp; Vents')">Windows</button>
+      <button onclick="wallPickGo('Windows')">Windows</button>
       <button onclick="wallPickVents()">Vents</button>
       <button class="wall-pick-x" onclick="hideWallPick()">&times;</button>
     </div>
@@ -982,9 +1032,9 @@ textarea.inp{resize:vertical}
       <!-- STEP 5 · WINDOWS -->
       <div class="wstep" data-step="5">
         <div class="grp">
-          <span class="lbl">Tap a wall in the view to pick it</span>
+          <span class="lbl">Tap a wall</span>
           <div id="doorActiveWall" style="font-size:12px;font-weight:700;color:var(--blue);margin:4px 0 10px">Active wall: Front</div>
-          <span class="lbl">Tap a door type</span>
+          <div id="doorColorFilter"></div>
           <div id="doorGrid"><!-- sections + tiles --></div>
           <div id="doorOptions" style="display:none;margin-top:10px"></div>
         </div>
@@ -994,9 +1044,10 @@ textarea.inp{resize:vertical}
       <!-- STEP 3 · SIDING & COLOR -->
       <div class="wstep" data-step="6">
         <div class="grp">
-          <span class="lbl">Tap a wall in the view to pick it</span>
+          <span class="lbl">Tap a wall</span>
           <div id="winActiveWall" style="font-size:12px;font-weight:700;color:var(--blue);margin:4px 0 10px">Active wall: Front</div>
-          <span class="lbl">Tap a type</span>
+          <div id="windowMaterialFilter"></div>
+          <div id="windowColorFilter"></div>
           <div class="tgrid" id="windowGrid"><!-- category tiles --></div>
           <div id="windowOptions" style="display:none;margin-top:10px"></div>
         </div>
@@ -1186,6 +1237,7 @@ textarea.inp{resize:vertical}
           <span class="lbl">Add-Ons</span>
           <div class="wstep-sub" style="margin:0 0 8px">Optional extras — tap to include.</div>
           <div id="addonList"></div>
+          <div id="addonVents" style="margin-top:10px"></div>
         </div>
       </div>
 
