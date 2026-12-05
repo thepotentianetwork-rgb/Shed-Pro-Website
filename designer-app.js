@@ -3671,68 +3671,197 @@ function makeOSBFloor(){
   return t;
 }
 
-/* LVP PLANK TEXTURE. Drawn once per tone into a canvas covering a fixed
-   REAL-WORLD patch of floor, so the repeat can be worked out in feet by the
-   caller rather than guessed — the same per-style tile approach the siding
-   uses. TILE_FT is how many feet of floor one wrap of this texture covers;
-   get that wrong and the planks come out doll's-house or barn-sized.
-   Plank width and length are given in inches and the canvas is laid out from
-   them, so 7x48 and 9x60 differ in the render the way they differ on the
-   pallet, not just in tone. End joints stagger by a third of a plank per
-   course, which is what stops it reading as tiled. */
-function makePlankFloor(key, plankWin, plankLin, base, grainA, grainB, jointHex){
-  var ck='plank-'+key;
-  if(_canvasCache[ck]) return texFromCanvas(_canvasCache[ck], true);
-  var TILE_IN = 96;                       // one wrap = 8 ft of floor, square
-  var PX = 768, ppi = PX / TILE_IN;       // 8 px per inch
-  var c=document.createElement('canvas'); c.width=PX; c.height=PX;
-  var ctx=c.getContext('2d');
-  ctx.fillStyle=base; ctx.fillRect(0,0,PX,PX);
-  var pw = plankWin*ppi, pl = plankLin*ppi;
-  var rows = Math.ceil(PX/pw)+1;
-  for(var r=0; r<rows; r++){
-    var y0 = r*pw;
-    // A third of a plank per course, wrapped — a running bond, not a grid.
-    var xoff = ((r%3)/3) * pl - pl;
-    for(var x0=xoff; x0<PX; x0+=pl){
-      // Each plank its own tone, so a floor doesn't read as one flat sheet.
-      var mix = 0.5 + Math.random()*0.5;
-      ctx.fillStyle = (Math.random()<0.5) ? grainA : grainB;
-      ctx.globalAlpha = 0.10 + mix*0.16;
-      ctx.fillRect(x0, y0, pl, pw);
-      ctx.globalAlpha = 1;
-      // Grain: long, shallow strokes along the plank, never across it.
-      var strokes = 5 + ((Math.random()*5)|0);
-      for(var g=0; g<strokes; g++){
-        ctx.strokeStyle = (Math.random()<0.5) ? grainA : grainB;
-        ctx.globalAlpha = 0.05 + Math.random()*0.10;
-        ctx.lineWidth = 0.6 + Math.random()*1.6;
-        var gy = y0 + 2 + Math.random()*(pw-4);
-        ctx.beginPath(); ctx.moveTo(x0+2, gy);
-        ctx.bezierCurveTo(x0+pl*0.33, gy+(Math.random()-0.5)*pw*0.22,
-                          x0+pl*0.66, gy+(Math.random()-0.5)*pw*0.22,
-                          x0+pl-2,    gy+(Math.random()-0.5)*pw*0.12);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      // The bevel: a dark line down the end joint and along the long edge.
-      ctx.strokeStyle=jointHex; ctx.lineWidth=1.4;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y0+pw); ctx.stroke();
-    }
-    ctx.strokeStyle=jointHex; ctx.lineWidth=1.4;
-    ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(PX, y0); ctx.stroke();
-  }
-  var t=new THREE.CanvasTexture(c);
-  t.wrapS=t.wrapT=THREE.RepeatWrapping;
-  t.encoding=THREE.sRGBEncoding;
-  t.anisotropy=8;
-  _canvasCache[ck]=c;
-  return t;
+/* PLANK FLOOR, SP-41 — drawn from the real thing rather than from noise.
+   Each plank is its own tone out of the box's range, carries long wavy grain
+   with a few open pores and the odd knot, and is edged with the micro-bevel
+   the product is sold with: a dark line in the joint and a faint highlight on
+   the lip. The tile is built from whole planks — a whole number of rows and
+   two plank lengths wide — with end joints staggered by an irregular amount, so
+   it wraps without a seam and without reading as a grid. Seeded, so the same
+   colour is the same floor on every load and in every test.
+   Planks run along u in the master canvas; plankTexture() turns a copy a
+   quarter turn when the shed is longer than it is wide, because a floor laid
+   with the long dimension looks longer and is how it is actually installed. */
+function _plankRng(seed){
+  var s=seed>>>0;
+  return function(){
+    s=(s+0x6D2B79F5)>>>0; var t=s;
+    t=Math.imul(t^(t>>>15), t|1); t^=t+Math.imul(t^(t>>>7), t|61);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
 }
-// One wrap of a plank texture covers this many FEET of floor. The repeat is
-// (floor feet / this), so the planks stay the same real size on an 8x10 and
-// on a 12x24 — the check the spec calls "correct real-world scale".
-var PLANK_TILE_FT = 8;
+function _hex3(h){ h=String(h).replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+function _rgbStr(a,al){ return 'rgba('+Math.round(a[0])+','+Math.round(a[1])+','+Math.round(a[2])+','+(al==null?1:al)+')'; }
+function _mix3(a,b,t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+function plankSpec(tier){
+  // Premium: 9 x 60 in. Standard LVP: 7 x 48 in. rows * width is the tile height.
+  return (tier==='best') ? {pw:9, pl:60, rows:8} : {pw:7, pl:48, rows:12};
+}
+function plankMaster(tier, colorKey){
+  var ck='plankM-'+tier+'-'+colorKey;
+  if(_canvasCache[ck]) return _canvasCache[ck];
+  var def=floorColorDef(colorKey), sp=plankSpec(tier);
+  var WIN=sp.pl*2, HIN=sp.pw*sp.rows;              // tile size in inches
+  var ppi=1024/WIN, W=Math.round(WIN*ppi), Hh=Math.round(HIN*ppi);
+  var cv=document.createElement('canvas'); cv.width=W; cv.height=Hh;
+  var bv=document.createElement('canvas'); bv.width=W; bv.height=Hh;
+  var g=cv.getContext('2d'), b=bv.getContext('2d');
+  var rnd=_plankRng(0xA11CE + (tier==='best'?97:13) + colorKey.charCodeAt(0)*131 + colorKey.length*7);
+  var lo=_hex3(def.lo), hi=_hex3(def.hi), base=_hex3(def.base), grain=_hex3(def.grain);
+  g.fillStyle=def.base; g.fillRect(0,0,W,Hh);
+  b.fillStyle='rgb(128,128,128)'; b.fillRect(0,0,W,Hh);
+  var pwp=sp.pw*ppi, plp=sp.pl*ppi;
+  // End-joint offsets: irregular, and never within 15% of the row above or below.
+  var offs=[], tries;
+  for(var r=0;r<sp.rows;r++){
+    var o, ok;
+    tries=0;
+    do{
+      o=rnd(); ok=true; tries++;
+      [1,2].forEach(function(d){
+        if(offs.length>=d){ var q=Math.abs(o-offs[offs.length-d]); q=Math.min(q,1-q); if(q<0.15) ok=false; }
+      });
+      if(r===sp.rows-1 && offs.length){ var q0=Math.abs(o-offs[0]); q0=Math.min(q0,1-q0); if(q0<0.15) ok=false; }
+    } while(!ok && tries<40);
+    offs.push(o);
+  }
+  function paintPlank(x0,y0,w,h,idx){
+    // A plank can straddle the right edge of the tile; paint its wrapped copy too.
+    [0,-W].forEach(function(dx){
+      var x=x0+dx; if(x>=W || x+w<=0) return;
+      g.save(); g.beginPath(); g.rect(x,y0,w,h); g.clip();
+      // body: its own tone from the box, with a slow darkening toward one end
+      var t=Math.pow(rnd(),0.9);
+      var col=_mix3(lo,hi,t);
+      col=[col[0]+(rnd()-0.5)*5, col[1]+(rnd()-0.5)*5, col[2]+(rnd()-0.5)*5];
+      var gr=g.createLinearGradient(x,0,x+w,0);
+      var sh=0.04+rnd()*0.06;
+      gr.addColorStop(0,_rgbStr(col,1));
+      gr.addColorStop(1,_rgbStr(_mix3(col,grain,sh),1));
+      g.fillStyle=gr; g.fillRect(x,y0,w,h);
+      // broad soft figure: wide, faint bands of lighter and darker wood
+      for(var i=0;i<5+((rnd()*4)|0);i++){
+        var by=y0+rnd()*h, bh=h*(0.12+rnd()*0.28);
+        var bg=g.createLinearGradient(0,by-bh,0,by+bh);
+        var lt=rnd()<0.5;
+        bg.addColorStop(0,'rgba('+(lt?'255,248,232':_rgbArr(grain))+',0)');
+        bg.addColorStop(0.5,'rgba('+(lt?'255,248,232':_rgbArr(grain))+','+(0.05+rnd()*0.07).toFixed(3)+')');
+        bg.addColorStop(1,'rgba('+(lt?'255,248,232':_rgbArr(grain))+',0)');
+        g.fillStyle=bg; g.fillRect(x,by-bh,w,bh*2);
+      }
+      // grain: long wavy strokes that follow the board, a few cathedral arcs
+      var nG=Math.round(h/1.6);
+      for(var s=0;s<nG;s++){
+        var gy=y0+rnd()*h, amp=(0.4+rnd()*1.6)*ppi*0.1, fr=(0.6+rnd()*1.4)/ (plp*0.35), ph=rnd()*6.28;
+        var dark=rnd()<0.62;
+        g.strokeStyle=dark ? _rgbStr(grain,0.05+rnd()*0.16) : 'rgba(255,246,226,'+(0.04+rnd()*0.08).toFixed(3)+')';
+        g.lineWidth=0.5+rnd()*1.3;
+        g.beginPath();
+        var sx=x+rnd()*w*0.15, ex=x+w-rnd()*w*0.15;
+        g.moveTo(sx, gy+Math.sin(sx*fr+ph)*amp);
+        for(var px=sx+24; px<=ex; px+=24) g.lineTo(px, gy+Math.sin(px*fr+ph)*amp+(px-sx)*0.0006*(rnd()-0.5)*40);
+        g.stroke();
+        // matching groove in the bump map
+        b.strokeStyle='rgba('+(dark?'70,70,70':'190,190,190')+','+(0.08+rnd()*0.12).toFixed(3)+')';
+        b.lineWidth=0.5+rnd()*1.0;
+        b.beginPath(); b.moveTo(sx, gy+Math.sin(sx*fr+ph)*amp);
+        for(px=sx+24; px<=ex; px+=24) b.lineTo(px, gy+Math.sin(px*fr+ph)*amp);
+        b.stroke();
+      }
+      // open pores: short dark dashes along the grain
+      for(var p=0;p<h*0.9;p++){
+        var qx=x+rnd()*w, qy=y0+rnd()*h, ql=3+rnd()*13;
+        g.strokeStyle=_rgbStr(grain,0.10+rnd()*0.20); g.lineWidth=0.6;
+        g.beginPath(); g.moveTo(qx,qy); g.lineTo(qx+ql,qy+(rnd()-0.5)*1.2); g.stroke();
+        b.strokeStyle='rgba(60,60,60,0.35)'; b.lineWidth=0.7;
+        b.beginPath(); b.moveTo(qx,qy); b.lineTo(qx+ql,qy); b.stroke();
+      }
+      // the odd knot, with the grain bending round it
+      if(rnd()<(def.knots||0.1)){
+        var kx=x+w*(0.18+rnd()*0.64), ky=y0+h*(0.25+rnd()*0.5), kr=h*(0.10+rnd()*0.07);
+        var kg=g.createRadialGradient(kx,ky,0,kx,ky,kr*2.6);
+        kg.addColorStop(0,_rgbStr(grain,0.62)); kg.addColorStop(0.35,_rgbStr(grain,0.34));
+        kg.addColorStop(0.7,_rgbStr(grain,0.10)); kg.addColorStop(1,_rgbStr(grain,0));
+        g.fillStyle=kg; g.save(); g.translate(kx,ky); g.scale(2.4,1); g.translate(-kx,-ky);
+        g.beginPath(); g.arc(kx,ky,kr*1.5,0,6.283); g.fill(); g.restore();
+        b.fillStyle='rgba(80,80,80,0.45)'; b.beginPath(); b.ellipse(kx,ky,kr*1.5,kr*0.7,0,0,6.283); b.fill();
+      }
+      g.restore();
+      // micro-bevel: dark in the joint, a faint highlight on the lip beside it
+      g.strokeStyle=def.joint; g.lineWidth=1.6;
+      g.beginPath(); g.moveTo(x,y0+0.8); g.lineTo(x+w,y0+0.8); g.stroke();
+      g.beginPath(); g.moveTo(x+0.8,y0); g.lineTo(x+0.8,y0+h); g.stroke();
+      g.strokeStyle='rgba(255,247,230,0.13)'; g.lineWidth=1.2;
+      g.beginPath(); g.moveTo(x,y0+2.4); g.lineTo(x+w,y0+2.4); g.stroke();
+      g.beginPath(); g.moveTo(x+2.4,y0); g.lineTo(x+2.4,y0+h); g.stroke();
+      b.strokeStyle='rgba(20,20,20,0.95)'; b.lineWidth=2.6;
+      b.beginPath(); b.moveTo(x,y0+1); b.lineTo(x+w,y0+1); b.stroke();
+      b.beginPath(); b.moveTo(x+1,y0); b.lineTo(x+1,y0+h); b.stroke();
+    });
+  }
+  for(var row=0; row<sp.rows; row++){
+    var y0=Math.round(row*pwp), y1=Math.round((row+1)*pwp);
+    var xo=offs[row]*plp;
+    for(var k=-1;k<3;k++){
+      var xs=xo+k*plp; if(xs>=W || xs+plp<=0) continue;
+      paintPlank(Math.round(xs), y0, Math.round(plp), y1-y0, row*8+k);
+    }
+  }
+  var out={color:cv, bump:bv, wIn:WIN, hIn:HIN};
+  _canvasCache[ck]=out;
+  return out;
+}
+function _rgbArr(a){ return Math.round(a[0])+','+Math.round(a[1])+','+Math.round(a[2]); }
+/* The master turned a quarter turn when planks should run along z. */
+function plankRotated(tier, colorKey){
+  var ck='plankR-'+tier+'-'+colorKey;
+  if(_canvasCache[ck]) return _canvasCache[ck];
+  var m=plankMaster(tier, colorKey);
+  function rot(src){
+    var c=document.createElement('canvas'); c.width=src.height; c.height=src.width;
+    var g=c.getContext('2d'); g.translate(0,src.width); g.rotate(-Math.PI/2); g.drawImage(src,0,0);
+    return c;
+  }
+  var out={color:rot(m.color), bump:rot(m.bump), wIn:m.hIn, hIn:m.wIn};   // u spans the old height
+  _canvasCache[ck]=out;
+  delete _canvasCache['plankM-'+tier+'-'+colorKey];   // only the turned copy is used from here; the master is rebuilt (identically) if ever asked for
+  return out;
+}
+/* Plank texture pair for one floor rectangle, positioned in world feet so
+   rectangles of a notched floor continue each other's planks. alongZ: planks
+   run front to back. Returns {map, bump, tileU, tileV} with sizes in world units. */
+var _plankTexCache={}, _plankTexKeys=[];
+function plankTexture(tier, colorKey, alongZ, rect, origin){
+  /* The same floor is asked for on every rebuild (each slider tick rebuilds the
+     shed), and a fresh texture per rebuild is a fresh upload to the GPU. Keep
+     the last dozen and free the oldest. */
+  var key=[tier,colorKey,alongZ?1:0,rect.x0.toFixed(4),rect.x1.toFixed(4),rect.z0.toFixed(4),rect.z1.toFixed(4),origin.x0.toFixed(4),origin.z1.toFixed(4)].join('|');
+  if(_plankTexCache[key]) return _plankTexCache[key];
+  var res=_plankTextureBuild(tier, colorKey, alongZ, rect, origin);
+  _plankTexCache[key]=res; _plankTexKeys.push(key);
+  while(_plankTexKeys.length>12){
+    var oldKey=_plankTexKeys.shift(), old=_plankTexCache[oldKey];
+    if(old){ if(old.map.dispose) old.map.dispose(); if(old.bump.dispose) old.bump.dispose(); }
+    delete _plankTexCache[oldKey];
+  }
+  return res;
+}
+function _plankTextureBuild(tier, colorKey, alongZ, rect, origin){
+  var src=alongZ ? plankRotated(tier, colorKey) : plankMaster(tier, colorKey);
+  var IN=0.2/12;                                   // world units per inch
+  var tu=src.wIn*IN, tv=src.hIn*IN;                // world size of one tile
+  function mk(canvas, srgb){
+    var t=texFromCanvas(canvas, srgb);
+    var du=rect.x1-rect.x0, dv=rect.z1-rect.z0;
+    t.repeat.set(du/tu, dv/tv);
+    // u runs with +x; v runs against +z (top face of a BoxGeometry)
+    t.offset.set((rect.x0-origin.x0)/tu, (origin.z1-rect.z1)/tv);
+    t.needsUpdate=true;
+    return t;
+  }
+  return {map:mk(src.color,true), bump:mk(src.bump,false), tileU:tu, tileV:tv, src:src};
+}
+
 // Gravel texture — scattered crushed-stone pebbles, each an irregular (not
 // perfectly round) polygon with its own highlight and shadow crescent so it
 // reads as a small rock rather than a painted dot, plus a matching bump map
@@ -4548,6 +4677,49 @@ var FLOOR_TIERS = [
   {k:'best',   tier:'Best',   name:'Premium Luxury Vinyl Plank',
    blurb:'Thicker planks with a heavy-duty wear layer and a quieter, more solid feel underfoot. Best for offices, studios, and high-traffic spaces. Includes baseboard and door transition.'}
 ];
+/* ─── FINISHED FLOOR: COLOURS AND BASEBOARD (SP-41) ─────────────────────────
+   What goes down is a rigid-core vinyl plank in one of four colours people
+   actually buy, with a painted baseboard and base shoe round the room.
+
+   The four are the popular ones for 2026: a warm natural oak, a light blonde
+   oak, a warm greige and a deep brown. Cool grey is deliberately not here —
+   it is the colour the whole category has moved away from.
+
+   Customer-facing names only. Which supplier line each swatch comes from, and
+   what it costs, are install and sourcing detail that stays off the page, the
+   same rule the tiers above already follow. The tones were sampled off the
+   supplier's own plank photos so the swatch is the colour the crew will
+   actually unbox, not an approximation of it. lo/hi are the darkest and
+   lightest plank in the box; grain is the colour of the figure drawn on it. */
+var FLOOR_COLORS = [
+  {k:'natural', name:'Natural Oak',  note:'Warm, honey-toned oak',
+   base:'#b8a17d', lo:'#a68b66', hi:'#c6af8c', grain:'#86694a', joint:'rgba(54,38,20,0.60)', knots:0.16},
+  {k:'blonde',  name:'Light Oak',    note:'Pale, airy blonde oak',
+   base:'#dccaae', lo:'#cfbb9d', hi:'#e5d6ba', grain:'#b39a76', joint:'rgba(88,68,42,0.50)', knots:0.12},
+  {k:'greige',  name:'Warm Greige',  note:'Soft gray-brown neutral',
+   base:'#9b9287', lo:'#877e73', hi:'#a69d91', grain:'#6c645a', joint:'rgba(52,42,32,0.58)', knots:0.10},
+  {k:'brown',   name:'Deep Brown',   note:'Rich chocolate walnut',
+   base:'#63513c', lo:'#4c3a28', hi:'#7a6851', grain:'#2f2216', joint:'rgba(18,12,6,0.70)',  knots:0.10}
+];
+var FLOOR_COLOR='natural';
+/* Baseboard: a flat craftsman board, painted. White is what most homes get and
+   it works with every floor; "match the walls" is the quieter, modern choice
+   and falls back to white while the walls are bare or unpainted. */
+var BASE_STYLES = [
+  {k:'white', name:'White',           note:'The classic, goes with any floor'},
+  {k:'wall',  name:'Match the walls', note:'Same colour as your painted walls'}
+];
+var FLOOR_BASE='white';
+var BASE_HEIGHT_IN=5.5, BASE_THICK_IN=9/16, SHOE_IN=0.75;
+function floorColorDef(k){
+  k=k||FLOOR_COLOR;
+  return FLOOR_COLORS.filter(function(c){return c.k===k;})[0] || FLOOR_COLORS[0];
+}
+function floorColorLabel(){ return floorColorDef().name; }
+function floorHasPlank(){
+  return (typeof FLOOR!=='undefined') && (FLOOR==='better' || FLOOR==='best');
+}
+
 function floorOnSlab(){
   return (typeof FOUNDATION!=='undefined' && (FOUNDATION==='pad' || FOUNDATION==='existing'));
 }
@@ -4784,9 +4956,91 @@ function flooringPageHTML(){
     h+='</div>';
   });
   h+='</div>';
+  h+=floorFinishHTML();
   return h;
 }
+/* A small crop of the real plank texture as a data URL, for the swatch tiles —
+   so the swatch is the same drawing the floor is made from, not a flat chip. */
+var _floorSwatchCache={};
+function floorSwatchURL(colorKey, tier){
+  var ck=colorKey+'|'+tier;
+  if(_floorSwatchCache[ck]!=null) return _floorSwatchCache[ck];
+  var url='';
+  try{
+    var m=plankMaster(tier, colorKey), c=document.createElement('canvas');
+    c.width=360; c.height=200;
+    var g=c.getContext('2d');
+    // three courses of planks, full tile height scaled to fit a swatch
+    var sw=Math.min(m.color.width, 760), sh=Math.round(sw*200/360);
+    g.drawImage(m.color, 0,0,sw,sh, 0,0,360,200);
+    url=c.toDataURL('image/jpeg',0.82);
+  }catch(e){ url=''; }
+  _floorSwatchCache[ck]=url;
+  return url;
+}
+/* Colour and baseboard, shown once a plank tier is chosen. Big touch targets in
+   a two-up grid so it works under a thumb: nothing here is smaller than 44px. */
+function floorFinishHTML(){
+  if(!floorHasPlank()){
+    return '<div style="font-size:12px;color:var(--mu);margin-top:14px;line-height:1.4">'+
+      'Pick a plank floor above to choose its colour and see it, with baseboard, in the 3D view.</div>';
+  }
+  var tier=FLOOR;
+  var h='<div role="button" tabindex="0" data-floor-inside onclick="floorToggleInside()" style="cursor:pointer;margin:16px 0 0;min-height:44px;display:flex;align-items:center;justify-content:center;'+
+    'border-radius:12px;font-size:13px;font-weight:800;color:#8fe3ff;background:rgba(43,181,232,.12);border:1px solid rgba(43,181,232,.45)">'+
+    (INSIDE_VIEW?'Step back outside':'Step inside to see the floor')+'</div>';
+  h+='<div style="font-size:12px;font-weight:800;color:var(--w);margin:18px 0 8px;letter-spacing:.02em">FLOOR COLOUR</div>';
+  h+='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">';
+  FLOOR_COLORS.forEach(function(c){
+    var on=(FLOOR_COLOR===c.k), img=floorSwatchURL(c.k, tier);
+    h+='<div role="button" tabindex="0" aria-label="'+c.name+'" aria-pressed="'+(on?'true':'false')+'" data-floor-color="'+c.k+'" onclick="setFloorColor(\''+c.k+'\')" '+
+       'style="cursor:pointer;text-align:left;border-radius:12px;overflow:hidden;background:var(--d3);'+
+       'border:2px solid '+(on?'#2BB5E8':'rgba(255,255,255,.14)')+';box-shadow:'+(on?'0 0 0 3px rgba(43,181,232,.30)':'none')+'">'+
+       '<div style="height:74px;background:'+c.base+(img?' url('+img+') center/cover':'')+'"></div>'+
+       '<div style="padding:8px 10px 9px;min-height:44px">'+
+         '<div style="font-size:13px;font-weight:800;color:'+(on?'#8fe3ff':'var(--w)')+'">'+c.name+(on?' \u2713':'')+'</div>'+
+         '<div style="font-size:11px;color:var(--mu);margin-top:2px;line-height:1.25;font-weight:600">'+c.note+'</div></div></div>';
+  });
+  h+='</div>';
+  var paintedWalls=(typeof INT_FINISH!=='undefined' && INT_FINISH==='painted');
+  h+='<div style="font-size:12px;font-weight:800;color:var(--w);margin:20px 0 4px;letter-spacing:.02em">BASEBOARD</div>';
+  h+='<div style="font-size:11px;color:var(--mu);margin-bottom:8px;line-height:1.35;font-weight:600">'+
+     'A flat craftsman board, 5\u00bd\u2033 tall, with a base shoe at the floor. It runs round the room and stops at each door.</div>';
+  h+='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">';
+  BASE_STYLES.forEach(function(b){
+    var on=(FLOOR_BASE===b.k);
+    var chip=(b.k==='wall' && paintedWalls) ? '#'+ipc.toString(16).padStart(6,'0') : '#F3F1EB';
+    var disabled=(b.k==='wall' && !paintedWalls);
+    h+='<div role="button" tabindex="0" aria-label="'+b.name+'" aria-pressed="'+(on?'true':'false')+'" data-floor-base="'+b.k+'" onclick="setFloorBase(\''+b.k+'\')" '+
+       'style="cursor:pointer;display:flex;gap:10px;align-items:center;min-height:52px;padding:9px 10px;border-radius:12px;background:var(--d3);'+
+       'border:2px solid '+(on?'#2BB5E8':'rgba(255,255,255,.14)')+';box-shadow:'+(on?'0 0 0 3px rgba(43,181,232,.30)':'none')+';'+(disabled?'opacity:.78':'')+'">'+
+       '<span style="flex:0 0 26px;width:26px;height:26px;border-radius:7px;background:'+chip+';border:1px solid rgba(255,255,255,.35)"></span>'+
+       '<span style="min-width:0"><span style="display:block;font-size:13px;font-weight:800;color:'+(on?'#8fe3ff':'var(--w)')+'">'+b.name+'</span>'+
+       '<span style="display:block;font-size:11px;color:var(--mu);margin-top:1px;line-height:1.2;font-weight:600">'+
+       (disabled?'Shows white until the walls are painted':b.note)+'</span></span></div>';
+  });
+  h+='</div>';
+  return h;
+}
+function floorToggleInside(){
+  setInsideView(!INSIDE_VIEW);
+  if(_spStack.length){ _spStack[_spStack.length-1].b=flooringPageHTML(); _spRender(true); }
+}
 function openFlooringPage(){ openSubPage('Flooring', flooringPageHTML()); }
+function setFloorColor(k){
+  if(!FLOOR_COLORS.some(function(c){return c.k===k;})) k=FLOOR_COLORS[0].k;
+  FLOOR_COLOR=k;
+  buildShed();
+  syncFlooringUI();
+  if(_spStack.length){ _spStack[_spStack.length-1].b=flooringPageHTML(); _spRender(true); }
+}
+function setFloorBase(k){
+  if(!BASE_STYLES.some(function(b){return b.k===k;})) k=BASE_STYLES[0].k;
+  FLOOR_BASE=k;
+  buildShed();
+  syncFlooringUI();
+  if(_spStack.length){ _spStack[_spStack.length-1].b=flooringPageHTML(); _spRender(true); }
+}
 function setFloor(k){
   if(!FLOOR_TIERS.some(function(t){return t.k===k;})) k='none';
   FLOOR=k;
@@ -4809,7 +5063,8 @@ function syncFlooringUI(){
   var btn=document.getElementById('flooringBtn'); if(!btn) return;
   var cur=FLOOR_TIERS.filter(function(t){return t.k===FLOOR;})[0] || FLOOR_TIERS[0];
   var p=(FLOOR==='none') ? '' : priceTag(floorPrice(FLOOR),'');
-  btn.innerHTML = cur.name + (p?' <span style="opacity:.65;font-size:.85em">'+p+'</span>':'')
+  btn.innerHTML = cur.name + (floorHasPlank()?' <span style="opacity:.75;font-size:.85em">\u00b7 '+floorColorLabel()+'</span>':'')
+                + (p?' <span style="opacity:.65;font-size:.85em">'+p+'</span>':'')
                 + ' <span style="color:var(--blue);font-size:10px;font-weight:700">CHANGE &#8594;</span>';
 }
 /* LOFTS AND SHELVING GO IN BEFORE THE WALLS CLOSE.
@@ -6757,6 +7012,7 @@ function buildShed(){
   if(!INSIDE_VIEW) buildCupola();
   buildFoundation();
   buildFloor();
+  buildBaseboard();
   if(typeof positionGroundLogos==='function') positionGroundLogos();
   buildWallPickers();
   if(typeof alignAllWoodTrim==='function') alignAllWoodTrim(shedGroup);
@@ -10614,22 +10870,28 @@ function buildFloor(){
   var floorTier = (typeof FLOOR!=='undefined') ? FLOOR : 'none';
   if(floorTier==='better' || floorTier==='best'){
     var isBest=(floorTier==='best');
-    var pt = isBest
-      // Best: wider, longer planks in a warmer, richer tone.
-      ? makePlankFloor('best', 9, 60, '#9a6b41', '#7d5230', '#b98a5c', 'rgba(48,28,14,0.55)')
-      // Better: light oak, 7x48.
-      : makePlankFloor('better', 7, 48, '#c2a077', '#a8855c', '#d8bc98', 'rgba(70,48,26,0.5)');
-    // Feet of floor / feet per wrap — so a plank is the same size on every shed.
-    pt.repeat.set(Math.max(0.5, encWft()/PLANK_TILE_FT), Math.max(0.5, encLft()/PLANK_TILE_FT));
-    var floorMat = new THREE.MeshStandardMaterial({
-      map:pt,
-      // LVP has a low-sheen wear layer: not gloss, but not chalky either. The
-      // premium tier's thicker layer reads very slightly softer.
-      roughness:isBest?0.55:0.5, metalness:0.0});
     var eB=enclosure();
+    /* Planks run the long way of the room, the way they are laid. Each floor
+       rectangle takes its slice of ONE world-anchored texture so a notched
+       floor's planks carry on from piece to piece. */
+    var alongZ=(eB.l>=eB.w);
     porchFloorRects(eB).forEach(function(fr){
+      var pt=plankTexture(floorTier, FLOOR_COLOR, alongZ, fr, {x0:eB.x0, z1:eB.z1});
+      /* LVP has a low-sheen wear layer: not gloss, but not chalky either. The
+         premium tier's thicker layer reads very slightly softer. */
+      var floorMat=new THREE.MeshStandardMaterial({
+        map:pt.map, bumpMap:pt.bump, bumpScale:0.55,
+        roughness:isBest?0.55:0.5, metalness:0.0});
+      /* The scene's sky/grass environment map is bright and blue-green, and ACES
+         flattens it further, so an oak floor read grey-olive at full strength.
+         Turning the environment down keeps the wood its own colour; the colour
+         multiplier (>1 is fine for a Color) puts back the brightness it took
+         away. Measured against the plank canvas, not by eye. */
+      floorMat.envMapIntensity=0.2;
+      floorMat.color.setRGB(1.3,1.3,1.3);
       var fbM=new THREE.Mesh(new THREE.BoxGeometry(fr.x1-fr.x0, 0.03, fr.z1-fr.z0), floorMat);
-      fbM.position.set((fr.x0+fr.x1)/2, 0.015, (fr.z0+fr.z1)/2); fbM.receiveShadow=true; shedGroup.add(fbM);
+      fbM.position.set((fr.x0+fr.x1)/2, 0.015, (fr.z0+fr.z1)/2); fbM.receiveShadow=true;
+      fbM.userData.plankFloor=floorTier; shedGroup.add(fbM);
     });
     return;
   }
@@ -10690,6 +10952,136 @@ function porchFloorRects(e){
 /* How far the room's own surfaces (floor, ceiling, wall linings) stay clear
    of the porch-side faces of the walls round the notch. */
 var PORCH_ROOM_GAP=0.003;
+/* ─── BASEBOARD AND BASE SHOE (SP-41) ───────────────────────────────────────
+   A flat craftsman baseboard, 5-1/2in tall and 9/16in thick with an eased top
+   edge, and a quarter-round base shoe along its foot, run round every wall of
+   the room and stopped at each door. Drawn wherever a plank tier is chosen —
+   the tier copy has always said "includes baseboard".
+
+   Where the board goes is worked out from the same room outline the floor and
+   ceiling use. An outer wall's face is INT_RETURN_NEAR in from the enclosure
+   (where the finished lining sits, and about where the studs end when it is
+   bare); a partial porch's stepped-in wall and returns are walls of the room
+   too, and the floor already stops at their face. A board is never run along
+   a stretch of wall that is open air under a porch, or through a doorway.
+   Each run is one extrusion of the profile along the wall, so the board, the
+   shoe and the door gap all read the same numbers. */
+var BASE_FACE_IN=INT_RETURN_NEAR;
+function baseboardMat(){
+  var hex=0xF3F1EB;
+  if(FLOOR_BASE==='wall' && typeof INT_FINISH!=='undefined' && INT_FINISH==='painted' && typeof ipc!=='undefined') hex=ipc;
+  return new THREE.MeshStandardMaterial({color:hex, roughness:0.46, metalness:0.0});
+}
+/* The runs of baseboard as plain data, so a test can ask where it is without
+   building anything: {wall, axis:'x'|'z', fixed, a0, a1, nx, nz}. `fixed` is the
+   coordinate of the wall face across the run, a0..a1 the span along it, and
+   (nx,nz) the unit normal pointing into the room. */
+function baseboardRuns(){
+  var e=enclosure(), D=BASE_FACE_IN;
+  var X0=e.x0+D, X1=e.x1-D, Z0=e.z0+D, Z1=e.z1-D;
+  var runs=[];
+  function add(wall,axis,fixed,a0,a1,nx,nz){ if(a1-a0>0.01) runs.push({wall:wall,axis:axis,fixed:fixed,a0:a0,a1:a1,nx:nx,nz:nz}); }
+  var r=porchRect();
+  var ri=PORCH_ROOM_GAP, G=0.025+ri, Hh=0.05+ri;
+  var cutBack=null, cutFront=null, cutLeft=null, cutRight=null;   // spans to leave out of an outer wall
+  if(r && r.wall==='right'){
+    var nx0=r.x0-G;
+    var za=r.atStart ? Z0 : r.z0-Hh, zb=r.atEnd ? Z1 : r.z1+Hh;
+    cutRight=[za,zb];
+    // A notch that reaches a corner leaves that outer wall short by the porch depth
+    if(r.atStart) cutBack=[nx0, 1e9];
+    if(r.atEnd)   cutFront=[nx0, 1e9];
+    add('right','z',nx0, za, zb, -1, 0);                           // the stepped-in wall
+    if(!r.atStart) add('return','x',za, nx0, X1, 0, -1);
+    if(!r.atEnd)   add('return','x',zb, nx0, X1, 0,  1);
+  } else if(r && r.wall==='front'){
+    var nz0=r.z0-G;
+    var xa=r.atStart ? X0 : r.x0-Hh, xb=r.atEnd ? X1 : r.x1+Hh;
+    cutFront=[xa,xb];
+    if(r.atStart) cutLeft=[nz0, 1e9];
+    if(r.atEnd)   cutRight=[nz0, 1e9];
+    add('front','x',nz0, xa, xb, 0, -1);
+    if(!r.atStart) add('return','z',xa, nz0, Z1, -1, 0);
+    if(!r.atEnd)   add('return','z',xb, nz0, Z1,  1, 0);
+  }
+  function outer(wall,axis,fixed,a0,a1,nx,nz,cut){
+    if(!cut) { add(wall,axis,fixed,a0,a1,nx,nz); return; }
+    add(wall,axis,fixed,a0,Math.min(a1,cut[0]),nx,nz);
+    add(wall,axis,fixed,Math.max(a0,cut[1]),a1,nx,nz);
+  }
+  outer('back','x',Z0,X0,X1,0,1,cutBack);
+  outer('front','x',Z1,X0,X1,0,-1,cutFront);
+  outer('left','z',X0,Z0,Z1,1,0,cutLeft);
+  outer('right','z',X1,Z0,Z1,-1,0,cutRight);
+  /* Doorways. Anything that reaches the floor, plus the lip of the wall return
+     round it, leaves a gap in the board. A window only does if its sill is
+     right down at the board. */
+  var LIP=0.6*0.2/12, IN=0.2/12, gaps={};
+  function gap(wall, c, half){ (gaps[wall]=gaps[wall]||[]).push([c-half-LIP, c+half+LIP]); }
+  (typeof doorsData!=='undefined' ? doorsData : []).forEach(function(d){
+    gap(d.wall, posToAxis(d.wall, d.pos, d.w), (d.w*IN)/2);
+  });
+  (typeof windowsData!=='undefined' ? windowsData : []).forEach(function(wd){
+    var cy=(wd.cy!=null?wd.cy:52), bottom=cy-wd.h/2;
+    if(bottom < BASE_HEIGHT_IN+1) gap(wd.wall, posToAxis(wd.wall, wd.pos, wd.w), (wd.w*IN)/2);
+  });
+  var out=[];
+  runs.forEach(function(ru){
+    var spans=[[ru.a0,ru.a1]];
+    (gaps[ru.wall]||[]).forEach(function(gp){
+      var nxt=[];
+      spans.forEach(function(s){
+        if(gp[1]<=s[0] || gp[0]>=s[1]) { nxt.push(s); return; }
+        if(gp[0]>s[0]) nxt.push([s[0],gp[0]]);
+        if(gp[1]<s[1]) nxt.push([gp[1],s[1]]);
+      });
+      spans=nxt;
+    });
+    spans.forEach(function(s){
+      if(s[1]-s[0]>0.02) out.push({wall:ru.wall,axis:ru.axis,fixed:ru.fixed,a0:s[0],a1:s[1],nx:ru.nx,nz:ru.nz});
+    });
+  });
+  return out;
+}
+function buildBaseboard(){
+  if(!floorHasPlank()) return;
+  if(typeof WALLS_XRAY!=='undefined' && WALLS_XRAY) return;     // loft/shelf editing shows only the loft
+  var IN=0.2/12, T=BASE_THICK_IN*IN, Hh=BASE_HEIGHT_IN*IN, R=SHOE_IN*IN;
+  var floorTop=0.03;                                         // top of the plank deck
+  var lift=0.0025;                                           // a hair of daylight under the board
+  var eps=0.35*IN;                                           // the eased top edge
+  var bs=new THREE.Shape();
+  bs.moveTo(0,0); bs.lineTo(T,0); bs.lineTo(T,Hh-eps); bs.lineTo(T-eps,Hh); bs.lineTo(0,Hh); bs.closePath();
+  var ss=new THREE.Shape();                                  // quarter round, right angle at the wall/floor corner
+  ss.moveTo(0,0); ss.lineTo(R,0);
+  for(var i=1;i<=8;i++){ var a=(i/8)*Math.PI/2; ss.lineTo(Math.cos(a)*R, Math.sin(a)*R); }
+  ss.closePath();
+  var mat=baseboardMat();
+  function runMesh(shape, ru, off, y, tag){
+    var len=ru.a1-ru.a0;
+    var geo=new THREE.ExtrudeGeometry(shape,{depth:len, bevelEnabled:false});
+    var m=new THREE.Mesh(geo, mat);
+    // local x -> into the room, y -> up, z -> along the wall
+    var xA=new THREE.Vector3(ru.nx,0,ru.nz), yA=new THREE.Vector3(0,1,0), zA=new THREE.Vector3().crossVectors(xA,yA);
+    var basis=new THREE.Matrix4().makeBasis(xA,yA,zA);
+    // start of the run along the direction the basis' z points
+    var along=(ru.axis==='x') ? zA.x : zA.z;
+    var s0=(along>0) ? ru.a0 : ru.a1;
+    var px=(ru.axis==='x') ? s0 : ru.fixed + ru.nx*off;
+    var pz=(ru.axis==='x') ? ru.fixed + ru.nz*off : s0;
+    basis.setPosition(px,y,pz);
+    m.applyMatrix4(basis);
+    m.receiveShadow=true;
+    m.userData.baseboard=tag;
+    shedGroup.add(m);
+    return m;
+  }
+  baseboardRuns().forEach(function(ru){
+    runMesh(bs, ru, 0, floorTop+lift, 'board');
+    runMesh(ss, ru, T, floorTop, 'shoe');
+  });
+}
+
 /* Is plan point (x, z) out over a partial porch — past the room faces of the
    stepped-in wall and the returns? */
 function porchUnderAt(x, z){
@@ -20105,6 +20497,9 @@ function getDesignConfig(){
     doors:doorsData, windows:windowsData, vents:ventsData, ventColor:VENT_COLOR, shelves:shelvesData,
     porchLights:porchLightsData
   };
+  /* Colour and baseboard only travel with a plank floor, so every design saved
+     without one keeps exactly the config (and the share code) it always had. */
+  if(typeof floorHasPlank==='function' && floorHasPlank()){ cfg.floorColor=FLOOR_COLOR; cfg.floorBase=FLOOR_BASE; }
   /* Only when there are any, so every design saved without sprinklers keeps
      exactly the config (and the share code) it always had. */
   if(SPRINKLERS.length) cfg.sprinklers=SPRINKLERS.slice();
@@ -20311,6 +20706,10 @@ function applyDesignConfig(c){
        picker can't show and the server won't price. */
     FLOOR = (c.floor && flooringVisible() && FLOOR_TIERS.some(function(t){return t.k===c.floor;}))
           ? c.floor : 'none';
+    /* Colour and baseboard are validated the same way: an unknown or missing
+       value reads as the default, never as something the picker cannot show. */
+    FLOOR_COLOR = FLOOR_COLORS.some(function(x){return x.k===c.floorColor;}) ? c.floorColor : FLOOR_COLORS[0].k;
+    FLOOR_BASE  = BASE_STYLES.some(function(x){return x.k===c.floorBase;}) ? c.floorBase : BASE_STYLES[0].k;
     // Missing on old permalinks (added after they were generated) reads as
     // "no add-ons selected" rather than throwing — same "missing = leave
     // default" treatment every other field here already gets.
