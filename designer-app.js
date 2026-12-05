@@ -4750,13 +4750,18 @@ function floorHasPlank(){
 function floorOnSlab(){
   return (typeof FOUNDATION!=='undefined' && (FOUNDATION==='pad' || FOUNDATION==='existing'));
 }
-/* The dollar amount for THIS shed, straight from the server. No rate table
-   lives in this file — the same rule intFinishPrice() and the foundation
-   buttons already follow, and the reason a competitor reading source can't
-   read what we charge per square foot. */
+/* Customer dollars per square foot, already including install and the
+   agreed markup. Applied to the enclosed floor area (floorAreaSqft).
+   Whole dollars, same rounding the rest of the picker uses. Tax and any
+   card fee are applied later on the quote total, not here — same as every
+   other option. These figures are what the picker shows; the quote worker
+   has its own table and must be updated to match before the quote total
+   agrees. Collection and colour source names stay off the page. */
+var FLOOR_RATE_SQFT = { better: 7.96, best: 9.09 };
 function floorPrice(k){
-  var fp = quoteCache.optionPrices && quoteCache.optionPrices.flooring;
-  return (fp && fp[k]!=null) ? fp[k] : 0;
+  var rate=FLOOR_RATE_SQFT[k];
+  if(!rate) return 0;
+  return Math.round(floorAreaSqft() * rate);
 }
 function floorAreaSqft(){
   var fp = quoteCache.optionPrices && quoteCache.optionPrices.flooring;

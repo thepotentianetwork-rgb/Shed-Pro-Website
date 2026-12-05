@@ -157,3 +157,15 @@ test('colour and baseboard are saved with the design, and a bad value falls back
   assert.equal('floorColor' in cfg, false);
   assert.equal('floorBase' in cfg, false);
 });
+
+test('Better and Best prices are enclosed area times the decided rates, in whole dollars', () => {
+  build({ W:10, L:12 });
+  assert.equal(c.floorAreaSqft(), 120);
+  assert.equal(c.floorPrice('better'), 955);  // 120 × 7.96
+  assert.equal(c.floorPrice('best'), 1091);   // 120 × 9.09
+  assert.equal(c.floorPrice('none'), 0);
+  build({ W:12, L:16 });
+  assert.equal(c.floorAreaSqft(), 192);
+  assert.equal(c.floorPrice('better'), 1528); // 192 × 7.96
+  assert.equal(c.floorPrice('best'), 1745);  // 192 × 9.09
+});
