@@ -15478,10 +15478,37 @@ function buildWindowGrid(){
   if(!shown) html+='<div class="opening-color-empty">No windows in this color.</div>';
   host.innerHTML=html;
 }
+/* A panel must never open empty because the material picked earlier has
+   nothing in it: tapping a placed bi-fold (specialty) while the step is on
+   Vinyl used to land on "No windows in this material or color". Editing a
+   placed window opens on ITS material; otherwise, if the current material
+   has nothing in this category, the first material that does is used. The
+   finished-interior vinyl rule still wins over aluminum. */
+function syncOpeningMaterialFor(wantCat){
+  var inCat=(WINDOW_CATALOG||[]).filter(function(e){ return winCatOf(e)===wantCat; });
+  if(!inCat.length) return;
+  var mat=null;
+  var wd=(selectedKind==='window' && selectedWindow>=0) ? windowsData[selectedWindow] : null;
+  if(wd && wd.type) mat=windowMaterialOf(wd.type);
+  if(!mat || !inCat.some(function(e){ return windowMatchesMaterial(e, mat); })){
+    if(inCat.some(function(e){ return windowMatchesMaterial(e); })) mat=null;
+    else mat=windowMaterialOf(inCat[0]);
+  }
+  if(mat && mat==='aluminum' && finishedInteriorRequiresVinyl()) mat=null;
+  if(mat && mat!==OPENING_MATERIAL){
+    OPENING_MATERIAL=mat;
+    var colors=windowColorOptions();
+    if(OPENING_COLOR_FILTER!=='all' && colors.indexOf(OPENING_COLOR_FILTER)<0) OPENING_COLOR_FILTER='all';
+    if(typeof buildWindowGrid==='function') try{ buildWindowGrid(); }catch(e){}
+  }
+  if(OPENING_COLOR_FILTER!=='all' && !inCat.some(function(e){ return windowMatchesMaterial(e) && windowMatchesColorFilter(e); }))
+    OPENING_COLOR_FILTER='all';
+}
 function openWindowOptions(cat){
   if(cat==='vent'){ addVent(); renderPlacedWindows(); return; }
   var wantCat = (cat==='premium'||cat==='transom'||cat==='grid') ? cat : 'window';
   var title=wantCat==='premium'?'Premium':wantCat==='transom'?'Transom':wantCat==='grid'?'Grid':'Standard';
+  syncOpeningMaterialFor(wantCat);
   openSubPage(title, windowOptionsHTML(cat), function(){ return windowOptionsHTML(cat); });
 }
 function windowOptionsHTML(cat){
