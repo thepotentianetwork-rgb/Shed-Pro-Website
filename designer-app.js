@@ -4679,7 +4679,7 @@ var INT_RETURN_FAR  = 0.020;
    While it is hidden, FLOOR is forced back to 'none' on every restore, so a
    preview link shared by accident cannot carry a floor upgrade into a
    customer's design or onto their quote. */
-var FLOORING_LIVE = false;
+var FLOORING_LIVE = true;
 function flooringVisible(){
   if(FLOORING_LIVE) return true;
   try{ return /[?&#]flooring=1(?![0-9])/.test(String(location.search)+String(location.hash)); }
