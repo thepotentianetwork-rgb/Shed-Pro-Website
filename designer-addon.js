@@ -116,7 +116,9 @@
           wrap();
           if(typeof wizGoTo==='function') wizGoTo('Interior');
           markLocked();
-          document.getElementById('spAddonLines').textContent='Nothing added yet. Turn on interior finish, flooring, electrical, shelves, windows or add-ons.';
+          /* Flooring stays hidden until supplier pricing is in (FLOORING_LIVE). */
+          var floorOn=(typeof flooringVisible==='function') && flooringVisible();
+          document.getElementById('spAddonLines').textContent='Nothing added yet. Turn on interior finish, '+(floorOn?'flooring, ':'')+'electrical, shelves, windows or add-ons.';
         })
         .catch(function(e){ msg(e.message||'Could not load the order.','#ff8a80'); });
     });
