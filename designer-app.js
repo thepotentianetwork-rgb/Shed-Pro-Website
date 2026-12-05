@@ -1183,6 +1183,17 @@ var FOUNDATION='blocks'; // 'pad' (concrete) | 'blocks' (levelled, complimentary
 var FOUNDATION_LIFT=0;   // world-units the shed is raised (blocks foundation)
 var FOUNDATION_STAIN='none';   // 'none' or a Behr PFC stain color key
 var FOUNDATION_FINISH='plain'; // 'plain' ($0) | 'broom' (tiered) | 'coated' (flat, colored)
+/* 6" CONCRETE PAD UPGRADE (Nando, 4 Dec 2026): a thicker slab instead of the
+   standard 4". Only on a pad we pour. Priced by the worker at $4.50 per sq ft
+   of the pad (optionPrices.foundation.pad6, already worked out for this size),
+   and on the submitted quote it becomes the "6\" concrete pad upgrade
+   (thicker slab)" line in the Concrete phase, taxed with the concrete. */
+var PAD6=false;
+function pad6Price(){
+  var fp = quoteCache.optionPrices && quoteCache.optionPrices.foundation;
+  return (fp && fp.pad6!=null) ? fp.pad6 : 0;
+}
+function setPad6(on){ PAD6 = !!on && FOUNDATION==='pad'; _foundApply(); }
 /* Sprinkler heads to relocate before the pad: one entry per head, the most
    feet it moves (5 = "up to 5 ft", the default). Priced by the worker
    (SELL.sprinkler); optionPrices.sprinkler.byFt gives the price per distance. */
@@ -3000,6 +3011,7 @@ function setShedUse(k){
         return {wall:d.wall, pos:d.pos, style:d.style, w:d.w, h:d.h};
       });
       if(typeof FOUNDATION!=='undefined') FOUNDATION=STOCK_BUILD.foundation;
+      PAD6=false;   // no starter build comes with the 6" pad upgrade
       /* The pad finish and stain ride into the quote (see buildConfig's
          foundationFinish/foundationStain), and they are NOT cleared by moving
          off the pad — they just go quiet until a pad comes back. Left behind,
@@ -3071,6 +3083,7 @@ function setShedUse(k){
      a preset has to be the whole picture, not a patch over whichever one was
      picked before it. */
   if(typeof FOUNDATION!=='undefined') FOUNDATION = u.foundation || (STOCK_BUILD?STOCK_BUILD.foundation:FOUNDATION) || 'blocks';
+  PAD6 = !!u.pad6 && FOUNDATION==='pad';
   /* Same reason as in the custom branch: no preset asks for a pad coating, so
      none should inherit the last build's. */
   if(typeof FOUNDATION_FINISH!=='undefined') FOUNDATION_FINISH = u.fndFinish || 'plain';
@@ -11148,7 +11161,7 @@ function buildFoundation(){
        ask how thick we pour, so the answer should be something you can see.
        PAD_THK is the one number; the top stays at ground level and the slab
        goes DOWN from there, so nothing else has to move. */
-    var PAD_THK=4*0.2/12;                          // 4 inches
+    var PAD_THK=((FOUNDATION==='pad' && PAD6)?6:4)*0.2/12;   // 4 inches (6 with the upgrade)
     var pad=new THREE.Mesh(new THREE.BoxGeometry(w+0.10, PAD_THK, l+0.10),
       new THREE.MeshStandardMaterial({color:weathered?0xB2B3AD:0xc4c4bf,
         roughness:weathered?0.97:0.92, metalness:0.0}));
@@ -17363,6 +17376,17 @@ function renderFoundation(){
   // When the concrete pad is chosen, offer the interior finish + benefits.
   // Built into the SAME string rather than appended with innerHTML+=, which
   // re-parses the cards a second time and loses the scroll position again.
+  /* The 6" upgrade sits right under the cards, only while our pad is picked. */
+  if(FOUNDATION==='pad'){
+    var p6=pad6Price();
+    var up6=PAD6;
+    html+='<div id="pad6Option" role="checkbox" aria-checked="'+(up6?'true':'false')+'" tabindex="0" onclick="setPad6(!PAD6)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();setPad6(!PAD6);}" '+
+      'style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;margin:4px 0 8px;border-radius:10px;cursor:pointer;background:'+(up6?'rgba(43,181,232,.14)':'var(--d3)')+';border:1px solid '+(up6?'#2BB5E8':'var(--br)')+'">'+
+      '<div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:0 0 18px;width:18px;height:18px;margin-top:1px;border-radius:4px;border:2px solid '+(up6?'#2BB5E8':'var(--mu)')+';background:'+(up6?'#2BB5E8':'transparent')+';color:#06141c;font-size:13px;line-height:14px;text-align:center;font-weight:900">'+(up6?'\u2713':'')+'</div>'+
+      '<div><div style="font-size:13px;font-weight:700;color:var(--w)">6\u2033 Concrete Pad Upgrade <span style="font-weight:600;color:var(--mu)">(thicker slab)</span></div>'+
+      '<div style="font-size:11px;color:var(--mu);margin-top:2px">A 6\u2033 slab instead of the standard 4\u2033.</div></div></div>'+
+      '<div style="font-size:12px;font-weight:800;color:'+(up6?'#8fe3ff':'var(--mu)')+';white-space:nowrap">'+(PRICE_LOCKED?'':(p6>0?'+'+priceTag(p6,''):'Ask for pricing'))+' <span style="opacity:.6;font-weight:600">'+padSqft()+' sqft</span></div></div>';
+  }
   if(FOUNDATION==='pad' || FOUNDATION==='existing'){
     var onOwnSlab=(FOUNDATION==='existing');
     var fin=onOwnSlab ? [
@@ -17438,6 +17462,7 @@ function setStain(k){
   var b=document.getElementById('subPageBody'); if(b) b.innerHTML=stainPageHTML();
 }
 function setFoundation(k){ if(k==='gravel' && gravelUnavailable()) return; FOUNDATION=k;
+  if(k!=='pad') PAD6=false;   // the 6" upgrade is only for a pad we pour
   /* A finish only applies on concrete: pad (all three) or the customer's own
      slab (coated only - broom is done to wet concrete). Anything else clears
      it, so a coat picked on one foundation is never billed on another. */
@@ -20478,6 +20503,8 @@ function getDesignConfig(){
   /* Only when there are any, so every design saved without sprinklers keeps
      exactly the config (and the share code) it always had. */
   if(SPRINKLERS.length) cfg.sprinklers=SPRINKLERS.slice();
+  /* Same rule: only when picked, so every other design keeps its share code. */
+  if(FOUNDATION==='pad' && PAD6) cfg.pad6=true;
   if(VENTS_PARKED.length) cfg.ventsParked=VENTS_PARKED;   // kept, not priced
   if(Object.keys(ADDONS_PARKED).length) cfg.addonsParked=ADDONS_PARKED;
   /* Only on a design with a full porch, so every other config (and its share
@@ -20662,6 +20689,7 @@ function applyDesignConfig(c){
     if(c.dormerL!=null || c.dormerLOff!=null) DORMER_L_OFF=(c.dormerLOff!=null)?(+c.dormerLOff||0):0;
     if(c.dormerR!=null || c.dormerROff!=null) DORMER_R_OFF=(c.dormerROff!=null)?(+c.dormerROff||0):0;
     if(c.foundation)FOUNDATION=c.foundation;
+    PAD6 = (c.pad6===true || c.pad6==='true') && FOUNDATION==='pad';
     if(c.foundationFinish)FOUNDATION_FINISH=c.foundationFinish;
     if(c.foundationStain)FOUNDATION_STAIN=c.foundationStain;
     if(c.loft)LOFT=c.loft; if(c.elec)ELEC=c.elec;

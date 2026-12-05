@@ -26,6 +26,8 @@
       .then(function(){ return load('designer-upgrade.js'); })
       .then(function(){ return load('paint-codes.js'); })
       .then(function(){ return load('designer-realism.js'); })
+      /* SP-44: staff add-on mode, only when the CRM's Upsell link asked for it. */
+      .then(function(){ return /[?&]crm_addon=\d/.test(location.search) ? load('designer-addon.js') : null; })
       .then(function(){ hooksReady(); })
       .catch(function(err){
         if(typeof console!=='undefined') console.error(err);
