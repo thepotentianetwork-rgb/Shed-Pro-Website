@@ -127,7 +127,7 @@ DU.specRows = function(){
   var S=window, rows=[];
   var porch = (S.PORCH_LOC && S.PORCH_LOC!=='none' && S.SIDE_PORCH>0);
   rows.push(['Style & size', (S.shedSizeW?S.shedSizeW():S.W)+'×'+(S.shedSizeL?S.shedSizeL():S.L)+' ft '+DU.styleName()+' · '+S.H+' ft walls'+(porch?' · '+S.SIDE_PORCH+' ft '+S.PORCH_LOC+' '+(S.porchKindWord?S.porchKindWord():'porch')+((S.PORCH_ADDS&&S.porchEatFt&&(S.porchEatFt().w||S.porchEatFt().l))?' added, not counted in sq ft ('+S.W+'×'+S.L+' overall)':' (counts toward sq ft)'):''), 'Pick your size']);
-  rows.push(['Foundation', FOUNDATION_NAMES[S.FOUNDATION]||S.FOUNDATION, 'Foundation']);
+  rows.push(['Foundation', (FOUNDATION_NAMES[S.FOUNDATION]||S.FOUNDATION)+((S.FOUNDATION==='pad' && S.PAD6)?' \u00b7 6\u2033 concrete pad upgrade (thicker slab)':''), 'Foundation']);
   // Roof before siding and colour, the same order as the steps.
   var roof=(S.ROOFTYPE==='metal'?'Metal':'Shingle')+' · '+(S.rn||'');
   if(S.STYLE!=='barn' && S.STYLE!=='leanto' && S.PITCH) roof+=' · '+S.PITCH+'/12 pitch';
