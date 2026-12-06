@@ -4975,15 +4975,14 @@ function flooringPageHTML(){
   FLOOR_TIERS.forEach(function(t){
     if(t.k==='none') return;
     var on=(FLOOR===t.k);
-    var p=floorPrice(t.k);
-    var tag=priceTag(p,'') || 'Upgrade';
+    /* Per-option floor prices stay off the cards (Nando, 6 Dec 2026). The
+       upgrade still goes into the design total; only the dollar on the card
+       is hidden. */
     h+='<div class="pitch-btn'+(on?' on':'')+'" role="button" tabindex="0" aria-pressed="'+(on?'true':'false')+'" onclick="setFloor(\''+t.k+'\')" '+
        'style="display:block;text-align:left">'+
-       '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">'+
-       '<span style="font-weight:800">'+t.name+
+       '<div style="font-weight:800">'+t.name+
          (t.tier?' <span style="color:var(--blue);font-size:10px;font-weight:700">\u00b7 '+t.tier+'</span>':'')+
-       '</span>'+
-       '<span style="font-size:12px;font-weight:800;white-space:nowrap;color:'+(on?'#8fe3ff':'var(--mu)')+'">'+tag+'</span></div>'+
+       '</div>'+
        '<div style="font-size:11px;color:var(--mu);margin-top:3px;font-weight:600;line-height:1.3;white-space:normal">'+
          t.blurb+'</div>';
     /* Two notes that inform without blocking. Neither hides an option or
@@ -5109,9 +5108,7 @@ function syncFlooringUI(){
                   + ' <span style="color:var(--blue);font-size:10px;font-weight:700">OPTIONS &#8594;</span>';
     return;
   }
-  var p=priceTag(floorPrice(FLOOR),'');
   btn.innerHTML = cur.name + (floorHasPlank()?' <span style="opacity:.75;font-size:.85em">\u00b7 '+floorColorLabel()+'</span>':'')
-                + (p?' <span style="opacity:.65;font-size:.85em">'+p+'</span>':'')
                 + ' <span style="color:var(--blue);font-size:10px;font-weight:700">CHANGE &#8594;</span>';
 }
 /* LOFTS AND SHELVING GO IN BEFORE THE WALLS CLOSE.
