@@ -4665,8 +4665,10 @@ var INT_RETURN_NEAR = 0.116;
 var INT_RETURN_FAR  = 0.020;
 
 /* ─── FLOORING ──────────────────────────────────────────────────────────────
-   Finished floor over the subfloor or the slab: Standard (included), Sealed
-   Floor, Luxury Vinyl Plank, Premium LVP. All four work on either foundation.
+   The standard floor is included in the shed price. Luxury Vinyl Plank
+   (Better) and Premium LVP (Best) are optional upgrades over the subfloor
+   or the slab. Both work on either foundation. There is no sealed-floor
+   tier here: sealing is sold on the Foundation step.
 
    NOT LIVE YET. The tiers price correctly server-side and render correctly
    here, but the picker is hidden until the pricing is signed off. Flip
@@ -4697,7 +4699,10 @@ var FLOOR='none';               // 'none' | 'better' | 'best'
    quote. This page is for the thing the Foundation step does not cover: plank
    over whatever the shed stands on. */
 var FLOOR_TIERS = [
-  {k:'none',   tier:'',       name:'Standard Floor',
+  /* Kept for saved/shared designs and the step-button label. It is not a
+     selectable card — the picker shows a short included note instead, so
+     Standard is not mistaken for an upgrade people have to pick. */
+  {k:'none',   tier:'',       name:'Standard floor (included)',
    blurb:'Bare \u00be\u2033 tongue-and-groove subfloor, or the concrete as poured.'},
   {k:'better', tier:'Better', name:'Luxury Vinyl Plank',
    blurb:'Waterproof rigid-core planks with a real wood look, built for hot summers and freezing winters. Includes baseboard and door transition.'},
@@ -4954,7 +4959,7 @@ function setIntFinish(v,el){
    tier carries a sentence of copy and four of those do not fit on the step. */
 function flooringPageHTML(){
   var area=floorAreaSqft();
-  var h='<div style="font-size:12px;color:var(--mu);margin-bottom:12px">'+
+  var h='<div style="font-size:12px;color:var(--mu);margin-bottom:10px">'+
     'Priced for this shed\u2019s '+area+' sq ft of floor. Plank goes down over a '+
     'wood floor or a concrete pad, and costs the same on either.'+
     /* Point at the step that DOES sell sealing rather than pretending it isn't
@@ -4962,12 +4967,17 @@ function flooringPageHTML(){
        step back, not left thinking we don't offer it. */
     (floorOnSlab() ? ' Sealing or staining the concrete itself is on the Foundation step.' : '')+
     '</div>';
+  /* Standard is included, not a choice. Showing it as a third card made
+     people think they had to pick it. The note sits above the two upgrades;
+     nothing is selected until they tap one, and tapping again drops it. */
+  h+='<div style="font-size:12px;color:var(--w);font-weight:700;margin:0 0 10px;line-height:1.35">Standard floor included with every shed</div>';
   h+='<div class="optstack">';
   FLOOR_TIERS.forEach(function(t){
+    if(t.k==='none') return;
     var on=(FLOOR===t.k);
     var p=floorPrice(t.k);
-    var tag=(t.k==='none') ? 'Included' : (priceTag(p,'') || 'Upgrade');
-    h+='<div class="pitch-btn'+(on?' on':'')+'" onclick="setFloor(\''+t.k+'\')" '+
+    var tag=priceTag(p,'') || 'Upgrade';
+    h+='<div class="pitch-btn'+(on?' on':'')+'" role="button" tabindex="0" aria-pressed="'+(on?'true':'false')+'" onclick="setFloor(\''+t.k+'\')" '+
        'style="display:block;text-align:left">'+
        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">'+
        '<span style="font-weight:800">'+t.name+
@@ -5073,6 +5083,8 @@ function setFloorBase(k){
 }
 function setFloor(k){
   if(!FLOOR_TIERS.some(function(t){return t.k===k;})) k='none';
+  /* Tap the selected upgrade again to go back to the included standard floor. */
+  if(k!=='none' && FLOOR===k) k='none';
   FLOOR=k;
   buildShed();
   syncFlooringUI();
@@ -5092,7 +5104,12 @@ function syncFlooringUI(){
   if(!vis) return;
   var btn=document.getElementById('flooringBtn'); if(!btn) return;
   var cur=FLOOR_TIERS.filter(function(t){return t.k===FLOOR;})[0] || FLOOR_TIERS[0];
-  var p=(FLOOR==='none') ? '' : priceTag(floorPrice(FLOOR),'');
+  if(FLOOR==='none'){
+    btn.innerHTML = 'Standard floor included'
+                  + ' <span style="color:var(--blue);font-size:10px;font-weight:700">OPTIONS &#8594;</span>';
+    return;
+  }
+  var p=priceTag(floorPrice(FLOOR),'');
   btn.innerHTML = cur.name + (floorHasPlank()?' <span style="opacity:.75;font-size:.85em">\u00b7 '+floorColorLabel()+'</span>':'')
                 + (p?' <span style="opacity:.65;font-size:.85em">'+p+'</span>':'')
                 + ' <span style="color:var(--blue);font-size:10px;font-weight:700">CHANGE &#8594;</span>';
