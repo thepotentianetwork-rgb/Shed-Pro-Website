@@ -1280,7 +1280,7 @@ var STAIN_COLORS=[
 // Optional add-ons (priced from the Client Workbook; toggled on the Upgrades step)
 var ADDONS={ shutters:false, flowerboxes:false, cupola:'none',   // stats pack: no shutters, no flower boxes
   skylight:false, stairs:false, statLadder:false, atticLadder:false,
-  weatherGuard:false, radiantBarrier:false, houseWrap:false, hurricaneTies:false, insulation:false, sprayFoam:false, grids:false,
+  houseWrap:false, hurricaneTies:false, insulation:false, sprayFoam:false, grids:false,
   doorAwning:false,
   // Site clearance — work on what is already there, not part of the build.
   shedRemoval:false, concreteRemoval:false,
@@ -13505,9 +13505,7 @@ function buildInterior(){
     return applyXray(new THREE.MeshStandardMaterial({map:t, bumpMap:t, bumpScale:foam?0.012:0.02, roughness:foam?0.75:1.0, metalness:0.0, side:THREE.DoubleSide}));
   }
   function vaporMat(){ return applyXray(new THREE.MeshStandardMaterial({color:0xeef4f7, roughness:0.15, metalness:0.0, transparent:true, opacity:0.14, depthWrite:false, side:THREE.DoubleSide})); }
-  // RADIANT ROOF BARRIER: silver foil-faced sheathing on the roof underside.
-  var foilOn = (typeof ADDONS!=='undefined' && ADDONS.radiantBarrier);
-  function foilMat(){ return applyXray(new THREE.MeshStandardMaterial({color:0xc9cdd2, roughness:0.35, metalness:0.75, side:THREE.DoubleSide})); }
+  // Radiant Roof Barrier (foil roof deck) was retired: the roof underside is always plain OSB.
   var rafterMat=applyXray(new THREE.MeshStandardMaterial({color:0xbf9d6f, roughness:1.0, metalness:0.0}));
 
   // FLOOR is now built in the main shell (buildFloor) so it shows from below when
@@ -14208,7 +14206,7 @@ function buildInterior(){
     var lMidY=(h+lBack)/2, lDrop=0.045;
     var lDeck=new THREE.Mesh(
       new THREE.BoxGeometry(w-0.06, 0.014, lSlope-0.03),
-      foilOn?foilMat():osbMat(Math.max(1,(w-0.06)/0.5), Math.max(1,lSlope/0.5)));
+      osbMat(Math.max(1,(w-0.06)/0.5), Math.max(1,lSlope/0.5)));
     lDeck.position.set(0, lMidY-lDrop, 0);
     lDeck.rotation.x=-lAng;
     shedGroup.add(lDeck);
@@ -14240,7 +14238,7 @@ function buildInterior(){
        ridge, and jack rafters landing on the valleys from both sides. */
     var tanG=_g.tan, cosG=_g.cos, W2=w/2, L2=l/2;
     var crossS=_xg ? crossSides() : [];
-    var deckM=foilOn?foilMat():osbMat(1,1);
+    var deckM=osbMat(1,1);
     var rectP=[[0,-L2],[W2,-L2],[W2,L2],[0,L2]];
     [1,-1].forEach(function(sx){
       var mainY=function(x,z){ return gableDeckY(x); };
@@ -14363,7 +14361,7 @@ function buildInterior(){
     var _hg=hipRoofGeom();
     var hRidgeY=_hg.ridgeY, hrz=_hg.rz;
     var hY=function(x,z){ return _hg.yAt(x,z)-0.007; };
-    var hDeck=foilOn?foilMat():osbMat(1,1);
+    var hDeck=osbMat(1,1);
     var hRect=[[-hW2,-hL2],[hW2,-hL2],[hW2,hL2],[-hW2,hL2]];
     deckPanel(clipPoly(clipPoly(clipPoly(hRect, 1,-1,hrz), 1, 1,hrz), 1,0,0), hY, hDeck);
     deckPanel(clipPoly(clipPoly(clipPoly(hRect,-1,-1,hrz),-1, 1,hrz),-1,0,0), hY, hDeck);
@@ -14433,7 +14431,7 @@ function buildInterior(){
          covers. */
       var bOver=0.06;
       var dk=new THREE.Mesh(new THREE.BoxGeometry(len+bOver*2, 0.014, l-0.06),
-        foilOn?foilMat():osbMat(Math.max(1,len/0.5), Math.max(1,l/0.5)));
+        osbMat(Math.max(1,len/0.5), Math.max(1,l/0.5)));
       dk.position.set(mx+nx, my+ny, 0);
       dk.rotation.z=a;
       shedGroup.add(dk);
@@ -14478,7 +14476,7 @@ function buildInterior(){
        on top of them and hid the lot. Anything with its own roof framing must
        not also get a flat lid. */
     // Non-gable styles keep the flat sealed OSB ceiling (blocks light leaks).
-    var ceil=new THREE.Mesh(new THREE.BoxGeometry(w-0.02, 0.02, l-0.02), foilOn?foilMat():osbMat(w/0.5, l/0.5));
+    var ceil=new THREE.Mesh(new THREE.BoxGeometry(w-0.02, 0.02, l-0.02), osbMat(w/0.5, l/0.5));
     ceil.position.set(0, ceilY-0.03, 0);
     shedGroup.add(ceil);
   }
@@ -18007,7 +18005,7 @@ function setFoundation(k){ if(k==='gravel' && gravelUnavailable()) return; FOUND
 // No prices here \u2014 every k below is a key into quoteCache.optionPrices.addons,
 // the already-computed dollar amount for THIS shed (worker/pricing.js). Flat
 // items (shutters, ridgeVent, skylight, stairs, statLadder, atticLadder) and
-// per-sqft ones (weatherGuard, radiantBarrier, houseWrap, hurricaneTies) both
+// per-sqft ones (houseWrap, hurricaneTies) both
 // come back as a single number \u2014 the client never sees the $/sqft rate.
 /* THE UPGRADES STEP, IN SECTIONS.
 
@@ -18027,7 +18025,7 @@ function setFoundation(k){ if(k==='gravel' && gravelUnavailable()) return; FOUND
 var ADDON_SECTIONS=[
   {k:'openings', name:'Doors & Windows'},
   {k:'access',   name:'Access'},
-  /* House wrap, radiant barrier, floor weather guard, ridge vent, hurricane
+  /* House wrap, ridge vent, hurricane
      ties. What they have in common is the building envelope: keeping weather
      and moisture out and air where it belongs. That is what you add if you
      mean to finish the inside, and it is also just a better-built shed, which
@@ -18054,13 +18052,11 @@ var ADDON_ITEMS=[
   // otherwise tappable on a Lean-To for something that cannot be built.
   {k:'ridgeVent',   name:'Roof Ridge Vent', needsRidge:true, sec:'envelope'},
   {k:'houseWrap',   name:'House Wrap',             sec:'envelope'},
-  {k:'radiantBarrier',name:'Radiant Roof Barrier', sec:'envelope'},
   /* Insulation w/ 6-mil vapor barrier. Folded into the finish price whenever
      a finished interior is picked (worker interiorPrice), so the row reads
      "Included" then rather than charging twice. Spray foam replaces it. */
   {k:'insulation',  name:'Insulation + Vapor Barrier', sec:'envelope'},
   {k:'sprayFoam',   name:'Spray Foam Insulation (closed-cell)', sec:'envelope'},
-  {k:'weatherGuard',name:'Floor Weather Guard',    sec:'envelope'},
   {k:'hurricaneTies',name:'Hurricane Ties',        sec:'envelope'},
   {k:'shedRemoval',    name:'Remove Existing Shed',     sec:'site'},
   {k:'concreteRemoval',name:'Remove Existing Concrete', sec:'site'},
@@ -21249,6 +21245,10 @@ function applyDesignConfig(c){
     // default" treatment every other field here already gets.
     if(c.addons && typeof c.addons==='object')ADDONS=c.addons;
     else ADDONS=Object.assign({}, ADDONS, LEGACY_ADDONS);
+    /* Radiant Roof Barrier and Floor Weather Guard were retired. A saved design
+       or permalink can still carry them; drop the flags so they are neither
+       drawn, listed nor sent back to the quote. */
+    delete ADDONS.radiantBarrier; delete ADDONS.weatherGuard;
     /* Absent = none: a design saved before sprinkler relocation existed, or
        one without it, must not inherit the heads from the last build. */
     SPRINKLERS = Array.isArray(c.sprinklers)
